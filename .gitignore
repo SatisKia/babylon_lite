@@ -1,0 +1,5 @@
+build/
+node_modules/
+/demo/texture/body.jpg
+/demo/texture/fire.jpg
+/demo/texture/kao.jpg

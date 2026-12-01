@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createEngine, createFreeCamera, createSceneContext, registerScene } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, createSpritePool } from "./common.js";
+
+const FRAME_PER_SECOND = 30/*フレーム*/;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  const camera = createFreeCamera({ x: 0.0, y: 6.0, z: 6.0 }, { x: 0.0, y: 0.0, z: 0.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 100.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  // 既定のTRILINEARは細い枠線をぼかして消しやすい。NEARESTでピクセル境界を保つ。
+  // フォグ有効時も枠線が溶けないようスプライトへフォグを掛けない（現状はフォグ無しでも無害）
+  const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 256, 256);
+
+  const pos = [
+    [ 0.0, 0.5,  2.0],
+    [-1.5, 0.5,  0.0],
+    [ 1.5, 0.5,  0.0],
+    [-3.0, 0.5, -2.0],
+    [ 0.0, 0.5, -2.0],
+    [ 3.0, 0.5, -2.0],
+  ];
+  for (const [x, y, z] of pos) {
+    const s = pool.create(2.0, useRightHandedSystem); // useRightHandedSystem時、スプライトのテクスチャUが左右反転するのを補正
+    s.position.set(x, y, z);
+  }
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+  });
+})();
+</script>
+</head>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0)" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

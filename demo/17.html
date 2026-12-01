@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createEngine, createFreeCamera, createPlane, createQuatFromRotationMat4, createSceneContext, createStandardMaterial, loadTexture2D, registerScene, setStandardEmissiveTexture } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, bindKeyboard } from "./common.js";
+
+const FRAME_PER_SECOND = 30/*フレーム*/;
+
+let focusDepth = 0.33;
+let focusRange = 0.8;
+let maxBlur = 0.0033;
+const fogFar = 20.0;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  const camera_x = 0.0;
+  const camera_y = 3.0;
+  const camera_z = 6.0;
+  const camera = createFreeCamera({ x: camera_x, y: camera_y, z: camera_z }, { x: 0.0, y: 0.0, z: 0.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  // シーンに対してfarを絞ると深度の分解能が上がり、DOFの手前／奥の差が出やすい
+  camera.farPlane = 40.0; // Threeでは100.0
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  // ライブDOFは未接続。LiteのcreateDepthOfFieldPostProcessTaskはサンプルできる深度RenderTargetが必要で、
+  // 既定フレームグラフの深度（depth24plus）はcolorとしてサンプルできない。シャープなシーンを描画する。
+  const planeTex = await loadTexture2D(engine, "texture/sample2.png", {
+    mipMaps: true, // PNGのαを使う（赤枠＋グレー球のみ見せる）。不透明だと矩形全面のRGBが出てしまう
+    addressModeU: "clamp-to-edge",
+    addressModeV: "clamp-to-edge",
+    minFilter: "linear",
+    magFilter: "linear",
+    invertY: false,
+  });
+  // 右手座標系＋ビルボードでUVが左右・上下とも反転するのを補正
+  planeTex.uScale = -1;
+  planeTex.uOffset = 1;
+  planeTex.vScale = -1;
+  planeTex.vOffset = 1;
+  const planeMaterial = createStandardMaterial();
+  planeMaterial.name = "billboardMaterial";
+  planeMaterial.diffuseTexture = planeTex;
+  planeMaterial.diffuseColor = [1.0, 1.0, 1.0];
+  planeMaterial.emissiveColor = [1.0, 1.0, 1.0];
+  setStandardEmissiveTexture(planeMaterial, planeTex);
+  planeMaterial.specularColor = [0.0, 0.0, 0.0];
+  planeMaterial.disableLighting = true;
+  planeMaterial.alphaCutOff = 0.2; // 低いほど多く残る。縁が欠ける場合は0.1～0.35で調整
+  planeMaterial.backFaceCulling = false;
+
+  const planes = [];
+  for (let z = -10.0; z <= 10.0; z += 2.0) {
+    for (let x = -10.0; x <= 10.0; x += 2.0) {
+      const quad = createPlane(engine, { width: 1, height: 1 });
+      quad.name = "bb";
+      quad.position.set(x, 0.0, z);
+      quad.material = planeMaterial;
+      addToScene(scene, quad);
+      planes.push(quad);
+    }
+  }
+
+  let angle = 0.0;
+
+  const keys = bindKeyboard(canvas3d);
+  canvas3d.focus({ preventScroll: true });
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    if (keys.has("ArrowUp")) focusDepth += 0.01;
+    if (keys.has("ArrowDown")) focusDepth -= 0.01;
+    if (keys.has("ArrowLeft")) focusRange -= 0.01;
+    if (keys.has("ArrowRight")) focusRange += 0.01;
+    if (keys.has("KeyZ")) maxBlur -= 0.001;
+    if (keys.has("KeyX")) maxBlur += 0.001;
+
+    focusDepth = Math.min(Math.max(focusDepth, 0.0), 1.0);
+    focusRange = Math.min(Math.max(focusRange, 0.001), 1.0);
+    maxBlur = Math.max(0.0, maxBlur);
+
+    // Three.js 17.htmlのBokehPass用パラメータに相当する値（HUD表示用）
+    const p = {
+      focus: focusDepth * fogFar,
+      aperture: Math.min(Math.max(0.01 / focusRange, 0.001), 0.15),
+      // maxBlurを3倍したあと0.002～0.04に固定。×3が0.04超や0.002未満ならp.maxblurは張り付く
+      maxblur: Math.min(Math.max(maxBlur * 3.0, 0.002), 0.04),
+    };
+    // depthOfField.focusDistanceは「シーン単位 × 1000」で渡す（内部はmm相当のスケール）。
+    // focalLength既定50より小さい値を渡すとCoC（被写界深度の文脈でよく使われるCircle of Confusion、ボケ円）計算が破綻し、全面が強くぼける。
+    const focalLength = 50;
+    const focusDistanceBabylon = Math.max(p.focus * 1000, focalLength + 1);
+    const baseFStop = Math.min(Math.max(0.01 / p.aperture, 0.2), 64);
+    // fStopが大きいほど絞りが強くボケが弱い。下限2.0は手前のボケを潰しやすいので1.2付近まで許容
+    let fStopVal = (baseFStop * 0.02) / Math.max(p.maxblur, 1e-6);
+    fStopVal = Math.min(Math.max(fStopVal, 1.2), 32);
+    // レンズ径を少し上げるとCoCが大きくなり、手前のボケの差が見えやすい
+    const lensSize = 70; // 旧pipeline.depthOfField.lensSize。ライブDOF未接続
+    void fStopVal;
+    void lensSize;
+
+    angle += useRightHandedSystem ? 0.012 : -0.012;
+    const rotX = camera_x * Math.cos(angle) - camera_z * Math.sin(angle);
+    const rotZ = camera_z * Math.cos(angle) + camera_x * Math.sin(angle);
+    camera.position.set(rotX, camera_y, rotZ);
+    camera.target.set(0.0, 0.0, 0.0);
+
+    // BILLBOARDMODE_ALLは各板をカメラへ向けず、カメラの回転をそのまま共有する
+    const billboard = createQuatFromRotationMat4(camera.worldMatrix);
+    for (const plane of planes) {
+      plane.rotationQuaternion.set(billboard.x, billboard.y, billboard.z, billboard.w);
+    }
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.font = "24px 'MS Gothic', sans-serif";
+    context.fillStyle = "rgb(255, 0, 255)";
+    context.fillText("focusDepth " + focusDepth.toFixed(2) + " → BokehPass focus " + p.focus.toFixed(2), 0, 24);
+    context.fillText("focusRange " + focusRange.toFixed(2) + " → BokehPass aperture " + p.aperture.toFixed(4), 0, 48);
+    const maxblurScaled = maxBlur * 3;
+    context.fillText("maxBlur " + maxBlur.toFixed(4) + " → ×3=" + maxblurScaled.toFixed(4), 0, 72);
+    context.fillText("BokehPass maxblur " + p.maxblur.toFixed(4), 0, 96);
+    context.fillText("focusDistance " + focusDistanceBabylon.toFixed(0), 0, 120);
+  });
+})();
+</script>
+</head>
+<style type="text/css">
+#hoge_canvas:focus,
+#hoge_canvas:focus-visible {
+  outline: none;
+}
+</style>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); pointer-events:none" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

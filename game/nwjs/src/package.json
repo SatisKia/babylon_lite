@@ -1,0 +1,25 @@
+{
+  "name": "babylon_game",
+  "version": "0.0.1",
+  "main": "9.html",
+  "window": {
+    "width": 640,
+    "height": 480,
+    "resizable": false,
+    "icon": "icon.png"
+  },
+  "chromium-args": "--disable-devtools",
+  "nwbuild": {
+    "mode": "build",
+    "glob": false,
+    "logLevel": "info",
+    "srcDir": "tmp",
+    "version": "0.79.1",
+    "platform": "win",
+    "arch": "x64",
+    "app": {
+      "icon": "./tmp/icon.ico",
+      "fileDescription": "babylon_game"
+    }
+  }
+}

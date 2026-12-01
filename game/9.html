@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script src="api.js"></script>
+<script type="module">
+import { addToScene, captureScreenshot, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createPcfDirectionalShadowGenerator, createQuatFromRotationMat4, createSceneContext, registerSceneWithShadowSupport, setFog } from "@babylonjs/lite";
+import { applyAmbient, applyDiffuse, applyGouraudShading, applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";
+import { _DIV, _MOD, Baku, checkHit, ENEMY01_SPEED, ENEMY02_SPEED, ENEMY_SHOT_RADIUS, ENEMY_SHOT_SPEED, ENEMY_TYPE_01, ENEMY_TYPE_02, ENEMY_Y_MIN, Enemy01, Enemy02, EnemyShot, GROUND_SIZE, Jiki, JikiJet, JikiShots, JIKI_SPEED, modelBoundingRadius, MyRandom, projectWorldToNdc, quaternionJikiPose, rxRyDegFromForward, unprojectNdcToWorld, WAIT_1 } from "./gameCommon.js";
+import { myRunRenderLoop, useRightHandedSystem, addShadowCaster, bindKeyboard, createSpritePool, multiplyQuaternion, multiplyRowMajor, normalize3, removeShadowCaster, rotationX, rotationY, rotationZ, toRadians } from "./common.js";
+import { BabylonLiteGamepad } from "./babylonLiteGamepad.js";
+import { BabylonLiteAudio } from "./babylonLiteAudio.js";
+import { createEnemyHudObjects, disposeEnemyHudObjects, updateEnemyHud } from "./enemyHud3D.js";
+
+function detectRuntime() {
+  // NW.js上で動作しているかの判定
+  const isNW = typeof globalThis.nw === "object" || typeof globalThis.nw?.Window === "function";
+  if (isNW) return "nwjs";
+
+  // Electron上で動作しているかの判定
+  const ua = navigator.userAgent || "";
+  const hasProcess = typeof globalThis.process === "object" && globalThis.process;
+  const isElectron = ua.includes("Electron") || (hasProcess && !!globalThis.process?.versions?.electron);
+  if (isElectron) return "electron";
+
+  return "browser";
+}
+
+const drawHitFlag = false;
+const useGamepad = false;
+const useSound = false;
+const useEnemyHud3D = false;
+
+// ゲームパッド
+let gamepad;
+let padInfo;
+let step = 0;
+let requestIncStep = false;
+
+// BGM
+const BGM_MAIN = 0;
+let bgm = null;
+let bgmPlaying = false;
+const bgmSrc = [
+  "mp3/bgm_main.mp3",
+];
+
+// SE
+const SE_JIKI_SHOT = 0;
+const SE_BAKU = 1;
+const se = [];
+const seSrc = [
+  "mp3/se_jiki_shot.mp3",
+  "mp3/se_baku.mp3",
+];
+
+// ゲームパッド対応
+const PAD_TYPE_BUTTON = 0;
+const PAD_TYPE_AXIS_MINUS = 1;
+const PAD_TYPE_AXIS_PLUS = 2;
+function MyPadInfo() {
+  this.type = PAD_TYPE_BUTTON;
+  this.index = -1;
+}
+function canUseGamepad() {
+  return "getGamepads" in navigator;
+}
+function waitInputPad(pad, info) {
+  if (pad == null) {
+    return true;
+  }
+  for (let i = 0; i < pad.buttonNum(); i++) {
+    if (pad.isButtonPressed(i)) {
+      info.type = PAD_TYPE_BUTTON;
+      info.index = i;
+      return true;
+    }
+  }
+  for (let i = 0; i < pad.axisNum(); i++) {
+    const value = pad.axisValue(i);
+    if (value === 1.0) {
+      info.type = PAD_TYPE_AXIS_PLUS;
+      info.index = i;
+      return true;
+    }
+    if (value === -1.0) {
+      info.type = PAD_TYPE_AXIS_MINUS;
+      info.index = i;
+      return true;
+    }
+  }
+  return false;
+}
+function isInputPad(pad, info) {
+  if (pad != null) {
+    switch (info.type) {
+    case PAD_TYPE_BUTTON:
+      return pad.isButtonPressed(info.index);
+    case PAD_TYPE_AXIS_MINUS:
+      return pad.axisValue(info.index) < 0.0;
+    case PAD_TYPE_AXIS_PLUS:
+      return pad.axisValue(info.index) > 0.0;
+    }
+  }
+  return false;
+}
+function processGamepadEvent(inputType, index, value1, value2) {
+  if (!requestIncStep || step >= padInfo.length) {
+    return;
+  }
+  const info = padInfo[step];
+
+  // ボタンの場合、割り当てたボタンの離しのみ加算
+  if (inputType === BabylonLiteGamepad.INPUT_TYPE_BUTTON && value1 === BabylonLiteGamepad.BUTTON_UP) {
+    if (info.type === PAD_TYPE_BUTTON && info.index === index) {
+      requestIncStep = false;
+      step++;
+    }
+    return;
+  }
+
+  // スティックの場合、割り当てた軸が中立に戻ったときのみ加算
+  // （左右スティックのノイズや、同じスティックの別軸の0を「離した」と誤判定しない）
+  if (inputType === BabylonLiteGamepad.INPUT_TYPE_STICK) {
+    if (info.type !== PAD_TYPE_AXIS_MINUS && info.type !== PAD_TYPE_AXIS_PLUS) {
+      return;
+    }
+    // info.index：0=左スティックX、1=左スティックY、2=右スティックX、3=右スティックY
+    const stickIndex = info.index < 2 ? BabylonLiteGamepad.STICK_L : BabylonLiteGamepad.STICK_R;
+    if (index !== stickIndex) {
+      return;
+    }
+    // info.indexが上記コメント内容なので、偶数=X、奇数=Y
+    const axisValue = (info.index % 2 === 0) ? value1 : value2;
+    const released =
+      (info.type === PAD_TYPE_AXIS_PLUS && !(axisValue > 0.0)) ||
+      (info.type === PAD_TYPE_AXIS_MINUS && !(axisValue < 0.0));
+    if (released) {
+      requestIncStep = false;
+      step++;
+    }
+  }
+}
+
+// BGM再生
+function stopMusic() {
+  if (bgm != null) {
+    bgm.stop();
+  }
+}
+function playMusic(id) {
+  if (bgm != null && !bgm.isPlaying) {
+    bgm.play();
+  }
+}
+
+// SE再生
+let soundId = -1;
+function resetSound() {
+  soundId = -1;
+}
+function playSound(id) {
+  if (se[id] != null && id !== soundId) {
+    soundId = id;
+    if (se[id].isPlaying) se[id].stop();
+    se[id].play();
+  }
+}
+
+const MODEL_DIR = "./model/";
+
+const FRAME_PER_SECOND = WAIT_1;
+
+const AMBIENT_LIGHT_COEF = 2.5; // d2js版と見た目が同じになるように係数をかける
+const DIRECTIONAL_LIGHT_COEF = 5.0; // d2js版と見た目が同じになるように係数をかける
+const BABYLON_LIGHT_SCALE = 0.22 * 2.0; // d2js版と見た目が同じになるように係数をかける
+
+const LIGHT_OFFSET_SCALE = 100;
+const SHADOW_MAP_WIDTH = 1024 * 4;
+const SHADOW_MAP_HEIGHT = 512 * 4;
+const SHADOW_AMBIENT_MULT = 0.8;
+const SHADOW_DIRECTIONAL_MULT = 1.2;
+// シャドウマップ縦横比は正方形化のためmin側をマップサイズにする
+const SHADOW_MAP_SIZE = Math.min(SHADOW_MAP_WIDTH, SHADOW_MAP_HEIGHT);
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+const enemyHudProj = { x: 0.0, y: 0.0, z: 0.0 };
+const hitProjNdc = { x: 0.0, y: 0.0, z: 0.0 };
+const hitUnproj = { x: 0.0, y: 0.0, z: 0.0 };
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+  // mode 3は線形フォグ（旧Scene.FOGMODE_LINEAR）
+  setFog(scene, { mode: 3, density: 0.0, start: 50.0, end: 500.0, color: [1.0, 1.0, 1.0] });
+
+  scene.imageProcessing.exposure = 1.0;
+  scene.imageProcessing.contrast = 1.0;
+
+  const camera = createFreeCamera({ x: 0.0, y: 52.0, z: 10.0 }, { x: 0.0, y: 51.0, z: 0.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 1000.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.6 * AMBIENT_LIGHT_COEF * BABYLON_LIGHT_SCALE * SHADOW_AMBIENT_MULT);
+  hemi.diffuseColor = [1.0, 1.0, 1.0];
+  hemi.groundColor = [1.0, 1.0, 1.0];
+  addToScene(scene, hemi);
+
+  const lightVec = useRightHandedSystem ?
+    normalize3(0.85, -0.8, 0.75) :
+    normalize3(-0.85, -0.8, 0.75);
+  const light = createDirectionalLight([lightVec.x, lightVec.y, lightVec.z], 0.5 * DIRECTIONAL_LIGHT_COEF * BABYLON_LIGHT_SCALE * SHADOW_DIRECTIONAL_MULT);
+  light.diffuse = [1.0, 1.0, 1.0];
+  light.specular = [1.0, 1.0, 1.0];
+  light.direction.set(lightVec.x, lightVec.y, lightVec.z);
+  light.position.set(0.0, 200.0, 0.0);
+  addToScene(scene, light);
+  // BabylonのdarknessはThreeの体感と逆: 0=最も濃い影、1に近いほど影が消える（1で影なし）
+  light.shadowGenerator = createPcfDirectionalShadowGenerator(engine, light, { mapSize: SHADOW_MAP_SIZE, forceRefreshEveryFrame: true });
+  light.metadata = { ...(light.metadata || {}), casters: new Set() };
+
+  let screenshotFlag = false;
+
+  const keys = bindKeyboard(canvas3d);
+  canvas3d.focus({ preventScroll: true });
+  canvas3d.addEventListener("keydown", (event) => {
+    if (event.code === "KeyS") screenshotFlag = true;
+  });
+
+  // 投影＋横1px分のunprojectで画面上の半径を決める
+  function drawHit(context, wx, wy, wz, radiusWorld) {
+    if (!drawHitFlag) return;
+    projectWorldToNdc(scene, wx, wy, wz, hitProjNdc);
+    if (hitProjNdc.z < -1.0 || hitProjNdc.z > 1.0) return;
+    const ndcX = hitProjNdc.x;
+    const ndcY = hitProjNdc.y;
+    const ndcZ = hitProjNdc.z;
+    const ndcX1px = ndcX + 2.0 / canvas3d.width;
+    unprojectNdcToWorld(scene, ndcX1px, ndcY, ndcZ, hitUnproj);
+    const dx = wx - hitUnproj.x;
+    const dy = wy - hitUnproj.y;
+    const dz = wz - hitUnproj.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-8;
+    const r = radiusWorld / d;
+    const px = (ndcX * 0.5 + 0.5) * canvas2d.width;
+    const py = (-ndcY * 0.5 + 0.5) * canvas2d.height;
+    context.strokeStyle = "rgba(255, 0, 255, 0.5)";
+    context.beginPath();
+    context.arc(px, py, r, 0, Math.PI * 2.0);
+    context.stroke();
+  }
+
+  function meshListFromRoot(root) {
+    const meshes = root.getChildMeshes ? root.getChildMeshes(false) : [];
+    if (root.getClassName && root.getClassName() === "Mesh") meshes.push(root);
+    return meshes;
+  }
+
+  function applyReceiveShadowsOnly(root) {
+    for (const m of meshListFromRoot(root)) m.receiveShadows = true;
+  }
+
+  function addCasterTree(root) {
+    if (!root) return;
+    // TransformNodeをシャドウリストへ入れると描画／シェーダ側で破綻することがあるのでMeshのみ登録する
+    addShadowCaster(light, root);
+  }
+
+  function removeCasterTree(root) {
+    if (!root) return;
+    removeShadowCaster(light, root);
+  }
+
+  let jiki = new Jiki(1.0);
+  let jikiModel = null;
+  let groundModel = null;
+  const groundModels = [];
+  const jetList = [];
+  let jetPool = null;
+  let bakuPool = null;
+  let enemyShotPool = null;
+  let elapse = 0;
+  let shotModel = null;
+  let enemy01Model = null;
+  let enemy02Model = null;
+  let jikiShots = null;
+  const shotModels = [];
+
+  const enemies = [];
+  const enemyShots = [];
+  const bakus = [];
+
+  let rand;
+
+  let enemyRadius01 = 1.0;
+  let enemyRadius02 = 1.0;
+
+  let score = 0;
+
+  function addBaku(x, y, z) {
+    if (useSound) {
+      playSound(SE_BAKU);
+    }
+    const vx = rand.next(50) / 50.0;
+    const vy = rand.next(50) / 50.0;
+    const vz = rand.next(50) / 50.0;
+    const baku = new Baku(x, y, z, vx, vy, vz);
+    const sprite = bakuPool.create(20.0);
+    sprite.color.r = 1.0;
+    sprite.color.g = 1.0;
+    sprite.color.b = 1.0;
+    sprite.color.a = 1.0;
+    bakus.push({ baku, sprite });
+  }
+
+  function addEnemyShot(x, y, z) {
+    const vx = jiki.x() - x;
+    const vy = jiki.y() - y;
+    const vz = jiki.z() - z;
+    const d = Math.sqrt(vx * vx + vy * vy + vz * vz) * 0.7;
+    const frame = d / ENEMY_SHOT_SPEED;
+    const tx = jiki.x() + jiki.vx() * JIKI_SPEED * frame;
+    const ty = jiki.y() + jiki.vy() * JIKI_SPEED * frame;
+    const tz = jiki.z() + jiki.vz() * JIKI_SPEED * frame;
+    const shot = new EnemyShot(x, y, z, tx, ty, tz, ENEMY_SHOT_RADIUS, jiki);
+    const sprite = enemyShotPool.create(1.0);
+    sprite.color.r = 1.0;
+    sprite.color.g = 1.0;
+    sprite.color.b = 1.0;
+    sprite.color.a = 1.0;
+    enemyShots.push({ shot, sprite });
+  }
+
+  function addEnemy01(flag) {
+    const jiki_vx = jiki.vx();
+    const jiki_vz = jiki.vz();
+    let x = jiki_vx * 150.0;
+    let y = jiki.y() + _MOD(rand.nextInt(), 10);
+    if (y < ENEMY_Y_MIN) y = ENEMY_Y_MIN;
+    let z = jiki_vz * 150.0;
+    if (flag === undefined) flag = rand.nextInt() < 0;
+    const th = toRadians(flag ? -20.0 : 20.0);
+    const x0 = x;
+    const z0 = z;
+    x = Math.cos(th) * x0 + Math.sin(th) * z0;
+    z = -Math.sin(th) * x0 + Math.cos(th) * z0;
+    x += jiki.x() + _MOD(rand.nextInt(), 10);
+    z += jiki.z() + _MOD(rand.nextInt(), 10);
+    const vx = jiki.x() - x;
+    const vy = 0.0;
+    const vz = jiki.z() - z;
+    const d = Math.sqrt(vx * vx + vy * vy + vz * vz) * 0.6;
+    const frame = d / ENEMY01_SPEED;
+    const vx2 = jiki.x() + jiki.vx() * JIKI_SPEED * frame - x;
+    const vz2 = jiki.z() + jiki.vz() * JIKI_SPEED * frame - z;
+    const enemy = new Enemy01(x, y, z, vx2, vy, vz2, enemyRadius01 * 2.0, flag, jiki);
+    const model = enemy01Model.clone("e01", null, false);
+    addCasterTree(model);
+    if (useEnemyHud3D) {
+      enemies.push({ kind: ENEMY_TYPE_01, enemy, model, hud: createEnemyHudObjects(scene) });
+    } else {
+      enemies.push({ kind: ENEMY_TYPE_01, enemy, model });
+    }
+  }
+
+  function addEnemy02(flag) {
+    const jiki_vx = jiki.vx();
+    const jiki_vz = jiki.vz();
+    let x = jiki_vx * 150.0;
+    let y = jiki.y() + _MOD(rand.nextInt(), 20);
+    if (y < ENEMY_Y_MIN) y = ENEMY_Y_MIN;
+    let z = jiki_vz * 150.0;
+    if (flag === undefined) flag = rand.nextInt() < 0;
+    const add = jiki.ry_add() * 70.0;
+    const th = toRadians((flag ? -30.0 : 30.0) + add);
+    const x0 = x;
+    const z0 = z;
+    x = Math.cos(th) * x0 + Math.sin(th) * z0;
+    z = -Math.sin(th) * x0 + Math.cos(th) * z0;
+    x += jiki.x() + _MOD(rand.nextInt(), 10);
+    z += jiki.z() + _MOD(rand.nextInt(), 10);
+    const vx = jiki.x() - x;
+    const vy = 0.0;
+    const vz = jiki.z() - z;
+    const d = Math.sqrt(vx * vx + vy * vy + vz * vz) * 0.75;
+    const frame = d / ENEMY02_SPEED;
+    const vx2 = jiki.x() + jiki.vx() * JIKI_SPEED * frame - x;
+    const vz2 = jiki.z() + jiki.vz() * JIKI_SPEED * frame - z;
+    const enemy = new Enemy02(x, y, z, vx2, vy, vz2, enemyRadius02 * 2.0, jiki, addEnemyShot);
+    const model = enemy02Model.clone("e02", null, false);
+    addCasterTree(model);
+    if (useEnemyHud3D) {
+      enemies.push({ kind: ENEMY_TYPE_02, enemy, model, hud: createEnemyHudObjects(scene) });
+    } else {
+      enemies.push({ kind: ENEMY_TYPE_02, enemy, model });
+    }
+  }
+
+  function setGroundTiles() {
+    if (!groundModel) {
+      return;
+    }
+    const gx = Math.floor(jiki.x() / GROUND_SIZE) * GROUND_SIZE;
+    const gz = Math.floor(jiki.z() / GROUND_SIZE) * GROUND_SIZE;
+    let i = 0;
+    for (let zz = -1; zz <= 1; zz++) {
+      for (let xx = -1; xx <= 1; xx++) {
+        if (!groundModels[i]) {
+          const m = groundModel.clone(`g${i}`, null, false);
+          applyReceiveShadowsOnly(m);
+          groundModels[i] = m;
+        }
+        groundModels[i].position.set(gx + GROUND_SIZE * xx, 0.0, gz + GROUND_SIZE * zz);
+        i++;
+      }
+    }
+  }
+
+  function addJetParticle(jet) {
+    const sprite = jetPool.create(1.0);
+    sprite.color.r = 1.0;
+    sprite.color.g = 1.0;
+    sprite.color.b = 1.0;
+    sprite.color.a = 1.0;
+    jetList.push({ jet, sprite });
+  }
+
+  function syncShotModels() {
+    if (!jikiShots || !shotModel) return;
+    while (shotModels.length < jikiShots.size()) {
+      const m = shotModel.clone(`shot${shotModels.length}`, null, false);
+      addCasterTree(m);
+      shotModels.push(m);
+    }
+    while (shotModels.length > jikiShots.size()) {
+      const m = shotModels.pop();
+      removeCasterTree(m);
+      m.dispose();
+    }
+    for (let i = 0; i < jikiShots.size(); i++) {
+      const mesh = shotModels[i];
+      const s = jikiShots.get(i);
+      mesh.position.set(s.x(), s.y(), s.z());
+      const vx = s.vx();
+      const vy = s.vy();
+      const vz = s.vz();
+      const len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      if (len < 1e-10) continue;
+      const fx = vx / len;
+      const fy = vy / len;
+      const fz = vz / len;
+      const { rx, ry } = rxRyDegFromForward(fx, fy, fz);
+      const quat = quaternionJikiPose(rx, ry, s.rz());
+      mesh.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+    }
+  }
+
+  if (useGamepad) {
+    gamepad = new BabylonLiteGamepad(scene);
+    gamepad.setTolerance(0.5, 1.0);
+    gamepad.addEventListener(processGamepadEvent);
+    padInfo = new Array(5);
+    for (let i = 0; i < 5; i++) {
+      padInfo[i] = new MyPadInfo();
+    }
+  }
+
+  if (useSound) {
+    bgm = new BabylonLiteAudio(bgmSrc[BGM_MAIN], true, 0.75);
+    se[SE_JIKI_SHOT] = new BabylonLiteAudio(seSrc[SE_JIKI_SHOT], false, 1.0);
+    se[SE_BAKU] = new BabylonLiteAudio(seSrc[SE_BAKU], false, 1.0);
+    const unlockAudio = () => {
+      bgm.prime();
+      for (const sound of se) {
+        if (sound) sound.prime();
+      }
+    };
+    window.addEventListener("keydown", unlockAudio, { once: true });
+    window.addEventListener("pointerdown", unlockAudio, { once: true });
+  }
+
+  try {
+    rand = new MyRandom();
+
+    jetPool = await createSpritePool(engine, scene, "texture/jet.png", 4000, 128, 128);
+    bakuPool = await createSpritePool(engine, scene, "texture/baku.png", 500, 128, 128);
+    enemyShotPool = await createSpritePool(engine, scene, "texture/shot.png", 500, 64, 64);
+
+    groundModel = await loadObjMtl(scene, MODEL_DIR, "ground");
+    convertMaterialsToLambert(groundModel);
+    applySmoothShading(groundModel);
+    groundModel.scaling.set(6.0, 6.0, 6.0);
+    applyReceiveShadowsOnly(groundModel);
+
+    jikiModel = await loadObjMtl(scene, MODEL_DIR, "jiki");
+    convertMaterialsToLambert(jikiModel);
+    applySmoothShading(jikiModel);
+    jikiModel.scaling.set(0.01, 0.01, 0.01);
+    addCasterTree(jikiModel);
+    const jikiR = modelBoundingRadius(jikiModel) / 1.5;
+    jiki = new Jiki(jikiR);
+
+    shotModel = await loadObjMtl(scene, MODEL_DIR, "jiki_shot");
+    convertMaterialsToLambert(shotModel);
+    applyDiffuse(shotModel, { r: 1.0, g: 1.0, b: 0.0 });
+    applyAmbient(shotModel, 2.0);
+    applySmoothShading(shotModel);
+    shotModel.scaling.set(0.01, 0.01, 0.01);
+    jikiShots = new JikiShots(modelBoundingRadius(shotModel) * 1.5);
+
+    enemy01Model = await loadObjMtl(scene, MODEL_DIR, "enemy01");
+    convertMaterialsToLambert(enemy01Model);
+    applyGouraudShading(enemy01Model);
+    enemy01Model.scaling.set(0.02, 0.02, 0.02);
+    enemyRadius01 = modelBoundingRadius(enemy01Model);
+
+    enemy02Model = await loadObjMtl(scene, MODEL_DIR, "enemy02");
+    convertMaterialsToLambert(enemy02Model);
+    applyGouraudShading(enemy02Model);
+    enemy02Model.scaling.set(0.02, 0.02, 0.02);
+    enemyRadius02 = modelBoundingRadius(enemy02Model);
+
+    setGroundTiles();
+    for (let i = 0; i < 5; i++) addEnemy01();
+  } catch (e) {
+    console.error(e);
+  }
+
+  await registerSceneWithShadowSupport(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    if (useGamepad && step < 5) {
+      const context = canvas2d.getContext("2d");
+      context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+if (detectRuntime() === "browser") {
+      context.strokeStyle = "rgb(0, 0, 0)";
+      context.strokeRect(0, 0, canvas2d.width - 1, canvas2d.height - 1);
+}
+
+      context.font = "24px 'MS Gothic', sans-serif";
+      context.fillStyle = "#000";
+      switch (step) {
+      case 0: context.fillText("パッド上を入力してください", 0, 24); break;
+      case 1: context.fillText("パッド下を入力してください", 0, 24); break;
+      case 2: context.fillText("パッド左を入力してください", 0, 24); break;
+      case 3: context.fillText("パッド右を入力してください", 0, 24); break;
+      case 4: context.fillText("パッドボタンを入力してください", 0, 24); break;
+      }
+      const _pad = (canUseGamepad() && gamepad.fetch(0) != null) ? gamepad : null;
+      if (_pad != null && waitInputPad(_pad, padInfo[step])) {
+        requestIncStep = true;
+      }
+
+      return;
+    }
+
+    if (useSound) {
+      // BGM再生
+      if (!bgmPlaying) {
+        playMusic(BGM_MAIN);
+        if (bgm?.isPlaying) {
+          bgmPlaying = true;
+        }
+      }
+
+      // SE
+      resetSound();
+    }
+
+    elapse++;
+
+    const _gamepad = (useGamepad && canUseGamepad() && gamepad.fetch(0) != null) ? gamepad : null;
+    jiki.update(
+      keys.has("ArrowUp") || (useGamepad && isInputPad(_gamepad, padInfo[0])),
+      keys.has("ArrowDown") || (useGamepad && isInputPad(_gamepad, padInfo[1])),
+      keys.has("ArrowLeft") || (useGamepad && isInputPad(_gamepad, padInfo[2])),
+      keys.has("ArrowRight") || (useGamepad && isInputPad(_gamepad, padInfo[3])),
+      useRightHandedSystem
+    );
+    setGroundTiles();
+    if (jikiModel) jiki.pose(jikiModel);
+
+    if (jetPool && _MOD(elapse, _DIV(WAIT_1, 15)) === 0) {
+      const vx = -jiki.vx() / WAIT_1;
+      const vy = -jiki.vy() / WAIT_1;
+      const vz = -jiki.vz() / WAIT_1;
+      const bx = jiki.x() - jiki.vx() * 1.5;
+      const by = jiki.y() - jiki.vy() * 1.5;
+      const bz = jiki.z() - jiki.vz() * 1.5;
+      const { right } = jiki.jetOffsetWorld();
+      addJetParticle(new JikiJet(bx + right.x, by + right.y, bz + right.z, vx, vy, vz));
+      addJetParticle(new JikiJet(bx - right.x, by - right.y, bz - right.z, vx, vy, vz));
+    }
+
+    for (let i = jetList.length - 1; i >= 0; i--) {
+      const { jet, sprite } = jetList[i];
+      if (!jet.update()) {
+        sprite.dispose();
+        jetList.splice(i, 1);
+        continue;
+      }
+      sprite.position.set(jet.x(), jet.y(), jet.z());
+      sprite.color.a = jet.trans();
+    }
+
+    if (jikiShots) {
+      if (keys.has("Space") || (useGamepad && isInputPad(_gamepad, padInfo[4]))) {
+        if (jikiShots.add(elapse, jiki.x(), jiki.y(), jiki.z(), jiki.vx(), jiki.vy(), jiki.vz(), jiki.rz())) {
+          if (useSound) {
+            playSound(SE_JIKI_SHOT);
+          }
+        }
+      }
+      jikiShots.update(true);
+      syncShotModels();
+
+      for (let i = jikiShots.size() - 1; i >= 0; i--) {
+        const s = jikiShots.get(i);
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const entry = enemies[j];
+          const { enemy: e, model } = entry;
+          if (
+            checkHit(s.x(), s.y(), s.z(), s.radius(), e.x(), e.y(), e.z(), e.radius())
+          ) {
+            if (e.damage()) {
+              const t = e.type(); // enemies.splice後にtypeを参照するため、ここで値を保持する
+              addBaku(e.x(), e.y(), e.z());
+              if (useEnemyHud3D) {
+                disposeEnemyHudObjects(entry.hud);
+              }
+              removeCasterTree(model);
+              model.dispose();
+              enemies.splice(j, 1);
+              {
+                const point = t === ENEMY_TYPE_01 ? 30.0 : 50.0;
+                const oldScore = score;
+                score += point;
+                if (oldScore < 2000.0 && score >= 2000.0) {
+                  for (let k = 0; k < 5; k++) addEnemy02();
+                }
+              }
+              if (t === ENEMY_TYPE_01) addEnemy01();
+              else addEnemy02();
+            }
+            jikiShots.remove(i);
+            syncShotModels();
+            break;
+          }
+        }
+      }
+    }
+
+    for (let i = enemyShots.length - 1; i >= 0; i--) {
+      const { shot, sprite } = enemyShots[i];
+      if (!shot.update(jiki)) {
+        sprite.dispose();
+        enemyShots.splice(i, 1);
+        continue;
+      }
+      sprite.position.set(shot.x(), shot.y(), shot.z());
+      if (
+        checkHit(shot.x(), shot.y(), shot.z(), shot.radius(), jiki.x(), jiki.y(), jiki.z(), jiki.radius())
+      ) {
+        addBaku(jiki.x(), jiki.y(), jiki.z());
+        sprite.dispose();
+        enemyShots.splice(i, 1);
+      }
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const entry = enemies[i];
+      const enemy = entry.enemy;
+      if (!enemy.update()) {
+        if (useEnemyHud3D) {
+          disposeEnemyHudObjects(entry.hud);
+        }
+        removeCasterTree(entry.model);
+        entry.model.dispose();
+        const t = enemy.type();
+        enemies.splice(i, 1);
+        if (t === ENEMY_TYPE_01) addEnemy01();
+        else addEnemy02();
+      } else {
+        const model = entry.model;
+        if (entry.kind === ENEMY_TYPE_01) {
+          model.position.set(enemy.x(), enemy.y(), enemy.z());
+          const my = rotationY(toRadians(jiki.ry()));
+          const mz = rotationZ(toRadians(enemy.r()));
+          const m = multiplyRowMajor(mz, my); // = my * mz
+          const quat = createQuatFromRotationMat4(m instanceof Float32Array ? m : Float32Array.from(m));
+          model.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+        } else {
+          model.position.set(enemy.x(), enemy.y(), enemy.z());
+          const rxMatrix = rotationX(toRadians(enemy.r()));
+          const qRx = createQuatFromRotationMat4(rxMatrix instanceof Float32Array ? rxMatrix : Float32Array.from(rxMatrix));
+          const quat = multiplyQuaternion(enemy.lookQuat(), qRx);
+          model.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+        }
+      }
+    }
+
+    for (let i = bakus.length - 1; i >= 0; i--) {
+      const { baku, sprite } = bakus[i];
+      if (!baku.update()) {
+        sprite.dispose();
+        bakus.splice(i, 1);
+        continue;
+      }
+      sprite.position.set(baku.x(), baku.y(), baku.z());
+      sprite.color.a = baku.trans();
+    }
+
+    const camera_vx = -jiki.vx() * 10.0;
+    const camera_vy = -jiki.vy() * 10.0;
+    const camera_vz = -jiki.vz() * 10.0;
+    const look_x = jiki.x();
+    const look_y = jiki.y() + 1.0; // 自機の少し上
+    const look_z = jiki.z();
+    const camera_x = look_x + camera_vx;
+    const camera_y = look_y + camera_vy + 1.0; // 少し上から見下ろす
+    const camera_z = look_z + camera_vz;
+    camera.position.set(camera_x, camera_y, camera_z);
+    camera.target.set(look_x, look_y, look_z);
+
+    light.position.set(
+      look_x - 0.85 * LIGHT_OFFSET_SCALE,
+      look_y + 0.8 * LIGHT_OFFSET_SCALE,
+      look_z - 0.75 * LIGHT_OFFSET_SCALE
+    );
+    {
+      const dx = look_x - light.position.x;
+      const dy = look_y - light.position.y;
+      const dz = look_z - light.position.z;
+      const dlen = Math.hypot(dx, dy, dz) || 1.0;
+      light.direction.set(dx / dlen, dy / dlen, dz / dlen);
+    }
+
+    if (useEnemyHud3D) {
+      for (let i = 0; i < enemies.length; i++) {
+        updateEnemyHud({ hud: enemies[i].hud, enemy: enemies[i].enemy, enemyHudProj, jiki, scene, canvas3d });
+      }
+    }
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+if (detectRuntime() === "browser") {
+    context.strokeStyle = "rgb(0, 0, 0)";
+    context.strokeRect(0, 0, canvas2d.width - 1, canvas2d.height - 1);
+}
+
+    if (jikiModel) {
+      drawHit(context, jiki.x(), jiki.y(), jiki.z(), jiki.radius());
+    }
+    if (jikiShots) {
+      for (let i = 0; i < jikiShots.size(); i++) {
+        const tmp = jikiShots.get(i);
+        drawHit(context, tmp.x(), tmp.y(), tmp.z(), tmp.radius());
+      }
+    }
+    for (let i = 0; i < enemies.length; i++) {
+      const tmp = enemies[i].enemy;
+      drawHit(context, tmp.x(), tmp.y(), tmp.z(), tmp.radius());
+    }
+    for (let i = 0; i < enemyShots.length; i++) {
+      const tmp = enemyShots[i].shot;
+      drawHit(context, tmp.x(), tmp.y(), tmp.z(), tmp.radius());
+    }
+
+    context.font = "24px 'MS Gothic', sans-serif";
+    context.fillStyle = "#000";
+    context.fillText("SCORE", 0, 24);
+    const str = String(score);
+    context.fillText(str, canvas2d.width / 3.0 - context.measureText(str).width, 24);
+
+    if (!useEnemyHud3D) {
+      context.strokeStyle = "rgb(0, 255, 255)";
+      context.fillStyle = "rgb(0, 255, 255)";
+      context.lineWidth = 1.0;
+      context.font = "8px 'MS Gothic', sans-serif";
+      context.textBaseline = "bottom";
+      for (let i = 0; i < enemies.length; i++) {
+        const tmp = enemies[i].enemy;
+        projectWorldToNdc(scene, tmp.x(), tmp.y(), tmp.z(), enemyHudProj);
+        if (enemyHudProj.z < -1.0 || enemyHudProj.z > 1.0) continue;
+        const px = (enemyHudProj.x * 0.5 + 0.5) * canvas2d.width;
+        const py = (-enemyHudProj.y * 0.5 + 0.5) * canvas2d.height;
+        const dx = tmp.x() - jiki.x();
+        const dy = tmp.y() - jiki.y();
+        const dz = tmp.z() - jiki.z();
+        const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        let seg = 50.0 - distance;
+        if (seg < 15.0) seg = 15.0;
+        const tx = px + seg + 20.0;
+        const ty = py - seg;
+        context.beginPath();
+        context.moveTo(px, py);
+        context.lineTo(px + seg, ty);
+        context.lineTo(tx, ty);
+        context.stroke();
+        const label = String((distance * 100.0) | 0);
+        const whole = label.slice(0, -2) || "0";
+        const frac = label.slice(-2).padStart(2, "0");
+        context.fillText(`${whole}.${frac}`, px + seg, ty);
+      }
+    }
+
+    if (screenshotFlag) {
+      screenshotFlag = false;
+      const w = canvas2d.width;
+      const h = canvas2d.height;
+      const overlay = document.createElement("canvas");
+      overlay.width = w;
+      overlay.height = h;
+      overlay.getContext("2d").drawImage(canvas2d, 0, 0);
+      captureScreenshot(engine).then((shot) => {
+        // 3Dと2Dを合成して保存
+        const composite = document.createElement("canvas");
+        composite.width = shot.width;
+        composite.height = shot.height;
+        const cctx = composite.getContext("2d");
+        const image = new ImageData(shot.width, shot.height);
+        image.data.set(shot.data);
+        cctx.putImageData(image, 0, 0);
+        cctx.drawImage(overlay, 0, 0, w, h, 0, 0, shot.width, shot.height);
+        let a = document.createElement("a");
+        a.href = composite.toDataURL("image/png");
+        a.download = "screenshot.png";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        a = null;
+      });
+    }
+  });
+})();
+</script>
+<style type="text/css">
+html, body {
+  margin:0;
+  padding:0;
+}
+</style>
+</head>
+<style type="text/css">
+#hoge_canvas:focus,
+#hoge_canvas:focus-visible {
+  outline: none;
+}
+</style>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); pointer-events:none" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

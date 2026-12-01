@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createEngine, createFreeCamera, createSceneContext, registerScene, setFog } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, createSpritePool } from "./common.js";
+
+const FRAME_PER_SECOND = 30/*フレーム*/;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  // Scene.FOGMODE_LINEAR
+  setFog(scene, { mode: 3, density: 0.0, start: 5.0, end: 20.0, color: [0.0, 0.0, 1.0] });
+
+  const camera_x = 0.0;
+  const camera_y = 3.0;
+  const camera_z = 6.0;
+  const camera = createFreeCamera({ x: camera_x, y: camera_y, z: camera_z }, { x: 0.0, y: 0.0, z: 0.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 100.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  // 第3引数はURL文字列（Textureインスタンスではない）
+  const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 256, 256);
+  // Babylon.jsのmgr.fogEnabled=trueのようなフォグスイッチは、Liteのプールには無く、ビルボードにはシーンフォグが掛からない
+  for (let z = -10.0; z <= 10.0; z += 2.0) {
+    for (let x = -10.0; x <= 10.0; x += 2.0) {
+      const s = pool.create(1.0, useRightHandedSystem);
+      s.position.set(x, 0.0, z);
+      s.size = 1.0;
+    }
+  }
+
+  let angle = 0.0;
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    angle += useRightHandedSystem ? 0.01 : -0.01;
+    const rotX = camera_x * Math.cos(angle) - camera_z * Math.sin(angle);
+    const rotZ = camera_z * Math.cos(angle) + camera_x * Math.sin(angle);
+    camera.position.set(rotX, camera_y, rotZ);
+    camera.target.set(0.0, 0.0, 0.0);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+  });
+})();
+</script>
+</head>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0)" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createLineSystem, createPcfDirectionalShadowGenerator, createPcfSpotlightShadowGenerator, createPointLight, createQuatFromRotationMat4, createSceneContext, createSpotLight, createTransformNode, invertMat4, multiplyMat4, registerScene, registerSceneWithShadowSupport, setFog } from "@babylonjs/lite";
+import { applyDiffuse, applyDiffuseMapsFromUrls, applyKaBlendToDiffuse, applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";
+import { myRunRenderLoop, useRightHandedSystem, addShadowCaster, bindKeyboard, bindNode, bindPointer, lengthSquared, multiplyRowMajor, normalize3, renderStereo, rotationX, rotationY, rotationZ, toRadians, transformCoordinates, transformNormal } from "./common.js";
+
+const useStereoTrans = false;
+const STEREO_TRANS = 0.2; // 位置ずらし
+const STEREO_ANGLE_DEG = 1.5; // トウイン
+
+const useDirectionalLight = true;
+const usePointLight = false; // 点光源のシャドウマップはLiteに無い
+const useSpotLight = false;
+
+const useWireframe = false;
+const useWireframeMaterial = false; // true: material.wireframe（線幅1px固定） / false: GreasedLine（線幅可変）
+const WIREFRAME_GRAY = 0.5; // useWireframeMaterial=true時の単色
+const useWireframeSizeAttenuation = false; // true: 画面上一定幅（material.wireframe相当） / false: ワールド単位（遠近で太さ変化）
+const WIREFRAME_LINE_WIDTH = 1.0; // useWireframeSizeAttenuation=true時の線幅（画面上のピクセル相当）
+const WIREFRAME_LINE_WIDTH_WORLD = 0.008; // useWireframeSizeAttenuation=false時の線幅（ワールド単位である点に注意）
+const useWireframeGradient = false; // false: GreasedLine単色 / true: カスタムGLSLでnear/farグラデーション（Three.js LineMaterial同等）
+const useDistance = false; // useWireframeGradient=trueの時のみ参照される（true=カメラ距離、false=ビュー深度）
+// d2js版と同じsRGB値（mixはこの空間で行い、Three.jsのoutputColorSpace=SRGBColorSpaceと同じ表示になるようsRGBのまま出力）
+const WIREFRAME_NEAR_SRGB = [1.0, 1.0, 1.0];
+const WIREFRAME_FAR_SRGB = [0.5, 0.5, 1.0];
+const WIREFRAME_NEAR = 4.5;
+const WIREFRAME_FAR = 8.5;
+
+const MODEL_DIR = "./model/";
+
+const AMBIENT_LIGHT_COEF = 1.0; // d2js版と見た目が同じになるように係数をかける
+// DirectionalLight
+const DIRECTIONAL_LIGHT_COEF = 1.0; // d2js版と見た目が同じになるように係数をかける
+// PointLight
+const POINT_LIGHT_COEF = 1.0; // d2js版と見た目が同じになるように係数をかける
+const POINT_LIGHT_RANGE = 40.0;
+// SpotLight
+const SPOT_LIGHT_COEF = 1.0; // d2js版と見た目が同じになるように係数をかける
+const SPOT_LIGHT_RANGE = 40.0;
+const SPOT_LIGHT_ANGLE = Math.PI / 6.0; // Babylon.jsでは全開角。つまり30deg=影カメラFOV30deg
+const SPOT_LIGHT_EXPONENT = 2.0;
+const SPOT_LIGHT_PENUMBRA = 0.2; // 0=境界くっきり、1=境界を最大限ぼかす（Three.jsのpenumbra相当）
+const SPOT_LIGHT_PENUMBRA_TEXTURE_SIZE = 512;
+
+let image_loaded = false;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+  // Scene.FOGMODE_LINEAR
+  setFog(scene, { mode: 3, density: 0.0, start: 10.0, end: 50.0, color: [0.0, 0.0, 1.0] });
+
+  const lookY = 1.25;
+  const camL = createFreeCamera({ x: STEREO_TRANS, y: lookY, z: 5.0 }, { x: 0.0, y: lookY, z: 0.0 });
+  camL.name = "camL";
+  camL.nearPlane = 0.1;
+  camL.farPlane = 100.0;
+  camL.fov = Math.PI / 3.141592653589793;
+  camL.viewport = { x: 0.0, y: 0.0, width: 0.5, height: 1.0 };
+  scene.camera = camL;
+  scene.activeCamera = camL;
+  addToScene(scene, camL);
+  const camR = createFreeCamera({ x: -STEREO_TRANS, y: lookY, z: 5.0 }, { x: 0.0, y: lookY, z: 0.0 });
+  camR.name = "camR";
+  camR.nearPlane = 0.1;
+  camR.farPlane = 100.0;
+  camR.fov = Math.PI / 3.141592653589793;
+  camR.viewport = { x: 0.5, y: 0.0, width: 0.5, height: 1.0 };
+  scene.camera = camR;
+  scene.activeCamera = camR;
+  addToScene(scene, camR);
+
+  const scenePivot = bindNode(scene, createTransformNode("pivot", 0.0, lookY, 0.0));
+  addToScene(scene, scenePivot);
+
+  let lightX = useRightHandedSystem ? -3.0 : 3.0;
+  let lightY = 7.5;
+  let lightZ = 3.5;
+  const LIGHT_STEP = 0.1;
+
+  let rotateX = 20.0;
+  let rotateY = 20.0;
+
+  const lightHelper = bindNode(scene, createTransformNode("lightHelper"));
+  addToScene(scene, lightHelper);
+  lightHelper.setParent(scenePivot);
+
+  const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.5 * AMBIENT_LIGHT_COEF);
+  hemi.diffuseColor = [1.0, 1.0, 1.0];
+  hemi.groundColor = [1.0, 1.0, 1.0];
+  hemi.specularColor = [1.0, 1.0, 1.0];
+  addToScene(scene, hemi);
+
+  let light;
+  if (useDirectionalLight) {
+    const initialDirection = [0.0, -1.0, 0.0]; // 初期方向は仮（後で毎フレームtarget方向に合わせる）
+    light = createDirectionalLight(initialDirection, 1.0 * DIRECTIONAL_LIGHT_COEF);
+    light.diffuse = [1.0, 1.0, 1.0];
+    light.specular = [1.0, 1.0, 1.0];
+    addToScene(scene, light);
+    // shadowMinZ=0.5 / shadowMaxZ=40 / shadowFrustumSize=20 / bias=0.0008はLiteの補助が受け取らない
+  }
+  if (usePointLight) {
+    light = createPointLight([lightX, lightY - lookY, lightZ], 1.0 * POINT_LIGHT_COEF);
+    light.diffuse = [1.0, 1.0, 1.0];
+    light.specular = [1.0, 1.0, 1.0];
+    light.range = POINT_LIGHT_RANGE;
+    addToScene(scene, light);
+    // 点光源のシャドウマップはLiteに無い
+  }
+  if (useSpotLight) {
+    const initialDirection = [0.0, -1.0, 0.0]; // 初期方向は仮（後で毎フレームtarget方向に合わせる）
+    light = createSpotLight([lightX, lightY - lookY, lightZ], initialDirection, SPOT_LIGHT_ANGLE, SPOT_LIGHT_EXPONENT, 1.0 * SPOT_LIGHT_COEF);
+    light.diffuse = [1.0, 1.0, 1.0];
+    light.specular = [1.0, 1.0, 1.0];
+    light.range = SPOT_LIGHT_RANGE;
+    addToScene(scene, light);
+    // Babylon.jsでは、StandardMaterialのSpotLightはcone境界が硬いため、投影テクスチャでpenumbra相当の減衰を付けている
+    // LiteのSpotLightにprojectionTextureが無いため、penumbra用DynamicTextureは省略
+  }
+
+  // Three.jsのPCFSoftShadowMapに相当（FILTER_NONEだとシャドウ境界がテクセル状／ノイズっぽくなりやすい）
+  // Percentage-Closer Filtering（パーセンテージ・クローザー・フィルタリング）を使用。シャドウマップで「そのピクセルは影の中か」を判定するとき、1点だけではなく周辺の深度を複数サンプルし、影に入っている割合（パーセンテージ）で明暗を決める手法。
+  // QUALITY_LOW＝1×1、QUALITY_MEDIUM＝3×3、QUALITY_HIGH＝5×5。カーネルサイズはLite側の既定。
+  if (light?.lightType === "directional") {
+    light.shadowGenerator = createPcfDirectionalShadowGenerator(engine, light, { mapSize: 2048, forceRefreshEveryFrame: true });
+    light.metadata = { ...(light.metadata || {}), casters: new Set() };
+  } else if (light?.lightType === "spot") {
+    light.shadowGenerator = createPcfSpotlightShadowGenerator(engine, light, { mapSize: 2048, forceRefreshEveryFrame: true });
+    light.metadata = { ...(light.metadata || {}), casters: new Set() };
+  }
+
+  function childMeshesOf(root) {
+    const meshes = root.getChildMeshes ? root.getChildMeshes(true) : [];
+    if (root.getClassName && root.getClassName() === "Mesh") meshes.push(root);
+    return meshes;
+  }
+
+  function meshEdgeLinesInRootLocal(mesh, root) {
+    const geometry = mesh.metadata?.geometry;
+    const positions = geometry?.positions;
+    const indices = geometry?.indices;
+    if (!positions || !indices) return [];
+    const rootInv = invertMat4(root.worldMatrix);
+    const combined = rootInv ? multiplyMat4(rootInv, mesh.worldMatrix) : mesh.worldMatrix;
+    const seen = new Set();
+    const lines = [];
+    const vert = (index) => {
+      const i = index * 3;
+      return transformCoordinates(positions[i], positions[i + 1], positions[i + 2], combined);
+    };
+    const add = (a, b) => {
+      const i = a < b ? a : b;
+      const j = a < b ? b : a;
+      const key = i + ":" + j;
+      if (seen.has(key)) return;
+      seen.add(key);
+      lines.push([vert(a), vert(b)]);
+    };
+    for (let t = 0; t < indices.length; t += 3) {
+      add(indices[t], indices[t + 1]);
+      add(indices[t + 1], indices[t + 2]);
+      add(indices[t + 2], indices[t]);
+    }
+    return lines;
+  }
+
+  function applyWireframe(root, name) {
+    if (!useWireframe) return;
+    // LiteにGreasedLineもMaterialPluginも無い。useWireframeMaterialでも線は1px。
+    // useWireframeSizeAttenuation / WIREFRAME_LINE_WIDTH / WIREFRAME_LINE_WIDTH_WORLDは幅を変えられない。
+    // useWireframeGradient / useDistance / WIREFRAME_NEAR / WIREFRAME_FARのカスタムGLSLグラデーションは省略。
+    const meshes = childMeshesOf(root);
+    const allLines = [];
+    for (const mesh of meshes) {
+      if (mesh.getClassName && mesh.getClassName().startsWith("GreasedLine")) continue;
+      const lines = meshEdgeLinesInRootLocal(mesh, root);
+      if (lines.length === 0) continue;
+      allLines.push(...lines);
+      mesh.setEnabled(false);
+    }
+    if (allLines.length === 0) return;
+    const color = useWireframeMaterial
+      ? { r: WIREFRAME_GRAY, g: WIREFRAME_GRAY, b: WIREFRAME_GRAY, a: 1.0 }
+      : { r: WIREFRAME_NEAR_SRGB[0], g: WIREFRAME_NEAR_SRGB[1], b: WIREFRAME_NEAR_SRGB[2], a: 1.0 };
+    const lineMesh = createLineSystem(engine, { name: `${name}_wire`, lines: allLines, color });
+    bindNode(scene, lineMesh);
+    addToScene(scene, lineMesh);
+    // 頂点はrootローカル。setParentはワールドを維持してローカルを書き換えるので、そのまま親へ付ける
+    lineMesh.parent = root;
+    root.children.push(lineMesh);
+  }
+
+  function updateStereoRig() {
+    const baseX = 0.0;
+    const baseY = lookY;
+    const baseZ = 5.0;
+    const tx = 0.0;
+    const ty = lookY;
+    const tz = 0.0;
+    // ビューポート幅0.5が実効アスペクトに入るので、cam.aspectRatioは個別に上書きしない
+    if (useStereoTrans) {
+      camL.position.set(baseX + STEREO_TRANS, baseY, baseZ);
+      camR.position.set(baseX - STEREO_TRANS, baseY, baseZ);
+    } else {
+      // 注視点（target）まわりに視点を±STEREO_ANGLE_DEG回転させ、両眼に横方向の視差を持たせる。
+      // 視点を固定したまま視線だけを回すと視差が生じず、奥行きに依らず画面が一様に水平移動するだけになる。
+      const rad = toRadians(STEREO_ANGLE_DEG);
+      const ox = baseX - tx;
+      const oy = baseY - ty;
+      const oz = baseZ - tz;
+      const offL = transformNormal(ox, oy, oz, rotationY(rad));
+      const offR = transformNormal(ox, oy, oz, rotationY(-rad));
+      camL.position.set(tx + offL.x, ty + offL.y, tz + offL.z);
+      camR.position.set(tx + offR.x, ty + offR.y, tz + offR.z);
+    }
+    camL.target.set(tx, ty, tz);
+    camR.target.set(tx, ty, tz);
+  }
+
+  function pivotQuaternion() {
+    const rx = toRadians(rotateX);
+    const ry = (useRightHandedSystem ? 1.0 : -1.0) * toRadians(rotateY);
+    // rotZ.multiply(rotY.multiply(rotX))
+    const matrix = multiplyRowMajor(rotationZ(0.0), multiplyRowMajor(rotationY(ry), rotationX(rx)));
+    return createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
+  }
+
+  const specs = [
+    { name: "witch", scale: 0.015, pos: [0.0, 0.05, 0.0], diffuse: 0.8 },
+    { name: "cat", scale: 0.005, pos: [useRightHandedSystem ? -1.5 : 1.5, 0.4, 0.5] },
+    { name: "swan", scale: 0.005, pos: [useRightHandedSystem ? 2.0 : -2.0, 2.0, 0.5], kaBlend: 0.35 },
+    { name: "ground", scale: 0.1, pos: [0.0, 0.0, 0.0], ground: true },
+  ];
+  try {
+    for (const s of specs) {
+      const root = await loadObjMtl(scene, MODEL_DIR, s.name);
+      convertMaterialsToLambert(root);
+      if (s.name === "witch") {
+        await applyDiffuseMapsFromUrls(scene, root, [
+          { materialName: "kao", url: "texture/kao.jpg" },
+          { materialName: "body", url: "texture/body.jpg" },
+          { materialName: "fire", url: "texture/fire.jpg" },
+        ]);
+      }
+      if (s.diffuse !== undefined) applyDiffuse(root, [s.diffuse, s.diffuse, s.diffuse]);
+      if (s.kaBlend !== undefined) applyKaBlendToDiffuse(root, s.kaBlend);
+      applySmoothShading(root);
+      root.scaling.set(s.scale, s.scale, s.scale);
+      root.position.set(s.pos[0], s.pos[1] - lookY, s.pos[2]);
+      const castShadow = !s.ground;
+      for (const mesh of childMeshesOf(root)) {
+        if (castShadow && light) addShadowCaster(light, mesh);
+        mesh.receiveShadows = true;
+      }
+      root.setParent(scenePivot);
+      applyWireframe(root, s.name);
+    }
+    image_loaded = true;
+  } catch (e) {
+    console.error(e);
+  }
+
+  const keys = bindKeyboard(canvas3d);
+  canvas3d.focus({ preventScroll: true });
+
+  if (!!light?.shadowGenerator) await registerSceneWithShadowSupport(scene);
+  else await registerScene(scene);
+  myRunRenderLoop(engine, () => (image_loaded ? 30/*フレーム*/ : 10/*フレーム*/), (delta) => {
+    if (keys.has("ArrowUp")) lightY += LIGHT_STEP;
+    if (keys.has("ArrowDown")) lightY -= LIGHT_STEP;
+    if (keys.has("ArrowLeft")) lightX -= useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
+    if (keys.has("ArrowRight")) lightX += useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
+    if (keys.has("KeyZ")) lightZ += LIGHT_STEP;
+    if (keys.has("KeyX")) lightZ -= LIGHT_STEP;
+
+    // 回転はimageのロード完了後に反映
+    if (image_loaded) {
+      const quat = pivotQuaternion();
+      scenePivot.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+    }
+
+    lightHelper.position.set(lightX, lightY - lookY, lightZ);
+    const transLight = lightHelper.worldMatrix;
+    const lx = transLight[12];
+    const ly = transLight[13];
+    const lz = transLight[14];
+    light.position.set(lx, ly, lz);
+    if (useDirectionalLight || useSpotLight) {
+      const dx = 0.0 - lx;
+      const dy = lookY - ly;
+      const dz = 0.0 - lz;
+      if (lengthSquared(dx, dy, dz) > 1e-10) {
+        const n = normalize3(dx, dy, dz);
+        light.direction.set(n.x, n.y, n.z);
+      }
+    }
+    updateStereoRig();
+    renderStereo(engine, scene, camL, camR, delta);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.font = "24px 'MS Gothic', sans-serif";
+    context.fillStyle = "rgb(255, 0, 255)";
+    context.fillText("rotateX " + rotateX.toFixed(1), 0, 24);
+    context.fillText("rotateY " + rotateY.toFixed(1), 0, 48);
+    context.fillText("lightX " + lightX.toFixed(1), 0, 72);
+    context.fillText("lightY " + lightY.toFixed(1), 0, 96);
+    context.fillText("lightZ " + lightZ.toFixed(1), 0, 120);
+    return false;
+  });
+
+  let mouseDown = false;
+  let mouseX = 0;
+  let mouseY = 0;
+  bindPointer(canvas3d, {
+    down(e) {
+      mouseDown = true;
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    },
+    up() {
+      mouseDown = false;
+    },
+    move(e) {
+      if (!mouseDown) return;
+      rotateX += (e.clientY - mouseY) / 2.0;
+      rotateY += (e.clientX - mouseX) / 2.0;
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    },
+  });
+})();
+</script>
+</head>
+<style type="text/css">
+#hoge_canvas:focus,
+#hoge_canvas:focus-visible {
+  outline: none;
+}
+</style>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:1024px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); pointer-events:none" width="1024" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

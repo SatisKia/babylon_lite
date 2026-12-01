@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createSceneContext, registerScene } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, normalize3 } from "./common.js";
+
+const WAIT_1 = 60/*フレーム*/;
+const FRAME_PER_SECOND = WAIT_1;
+
+const AMBIENT_LIGHT_COEF = 2.5; // d2js版と見た目が同じになるように係数をかける
+const DIRECTIONAL_LIGHT_COEF = 5.0; // d2js版と見た目が同じになるように係数をかける
+const BABYLON_LIGHT_SCALE = 0.22 * 2.0; // d2js版と見た目が同じになるように係数をかける
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+
+  const camera = createFreeCamera({ x: 0.0, y: 52.0, z: 10.0 }, { x: 0.0, y: 50.0, z: 0.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 1000.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.6 * AMBIENT_LIGHT_COEF * BABYLON_LIGHT_SCALE);
+  hemi.diffuseColor = [1.0, 1.0, 1.0];
+  hemi.groundColor = [1.0, 1.0, 1.0];
+  addToScene(scene, hemi);
+
+  // Threeでのlight.position.set(-0.85, 0.8, -0.75) - BabylonのDirectionalLightは光線の進行方向 = -position
+  const lightVec = useRightHandedSystem ?
+    normalize3(0.85, -0.8, 0.75) :
+    normalize3(-0.85, -0.8, 0.75);
+  const light = createDirectionalLight([lightVec.x, lightVec.y, lightVec.z], 0.5 * DIRECTIONAL_LIGHT_COEF * BABYLON_LIGHT_SCALE);
+  light.diffuse = [1.0, 1.0, 1.0];
+  light.specular = [1.0, 1.0, 1.0];
+  light.direction.set(lightVec.x, lightVec.y, lightVec.z);
+  light.position.set(0.0, 0.0, 0.0);
+  addToScene(scene, light);
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    const camera_vx = 0.0;
+    const camera_vy = 0.0;
+    const camera_vz = 10.0;
+    const look_x = 0.0;
+    const look_y = 50.0;
+    const look_z = 0.0;
+    const camera_x = look_x + camera_vx;
+    const camera_y = look_y + camera_vy + 1.0; // 少し上から見下ろす
+    const camera_z = look_z + camera_vz;
+    camera.position.set(camera_x, camera_y, camera_z);
+    camera.target.set(look_x, look_y, look_z);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.strokeStyle = "rgb(0, 0, 0)";
+    context.strokeRect(0, 0, canvas2d.width - 1, canvas2d.height - 1);
+  });
+})();
+</script>
+</head>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0)" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

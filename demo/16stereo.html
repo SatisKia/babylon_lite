@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createEngine, createFreeCamera, createSceneContext, registerScene, setFog } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, createSpritePool, cross, lengthSquared, normalize3, renderStereo, rotationY, toRadians, transformNormal } from "./common.js";
+
+const FRAME_PER_SECOND = 30/*フレーム*/;
+
+const useStereoTrans = false;
+const STEREO_TRANS = 0.2;
+const STEREO_ANGLE_DEG = 3.0;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+const up = { x: 0.0, y: 1.0, z: 0.0 };
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  // Scene.FOGMODE_LINEAR
+  setFog(scene, { mode: 3, density: 0.0, start: 5.0, end: 20.0, color: [0.0, 0.0, 1.0] });
+
+  const camera_x = 0.0;
+  const camera_y = 3.0;
+  const camera_z = 6.0;
+  const eye = { x: camera_x, y: camera_y, z: camera_z };
+  const origin = { x: 0.0, y: 0.0, z: 0.0 };
+  const camL = createFreeCamera(eye, origin);
+  camL.name = "camL";
+  camL.nearPlane = 0.1;
+  camL.farPlane = 100.0;
+  camL.fov = Math.PI / 4.0; // 45deg
+  camL.viewport = { x: 0.0, y: 0.0, width: 0.5, height: 1.0 };
+  scene.camera = camL;
+  scene.activeCamera = camL;
+  addToScene(scene, camL);
+  const camR = createFreeCamera(eye, origin);
+  camR.name = "camR";
+  camR.nearPlane = 0.1;
+  camR.farPlane = 100.0;
+  camR.fov = Math.PI / 4.0; // 45deg
+  camR.viewport = { x: 0.5, y: 0.0, width: 0.5, height: 1.0 };
+  scene.camera = camR;
+  scene.activeCamera = camR;
+  addToScene(scene, camR);
+
+  const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 256, 256);
+  // mgr.fogEnabled = true — プール側にフォグスイッチは無く、ビルボードにはシーンフォグが掛からない
+  for (let z = -10.0; z <= 10.0; z += 2.0) {
+    for (let x = -10.0; x <= 10.0; x += 2.0) {
+      const s = pool.create(1.0, useRightHandedSystem);
+      s.position.set(x, 0.0, z);
+      s.size = 1.0;
+    }
+  }
+
+  let angle = 0.0;
+
+  function updateStereoRig(basePos, target) {
+    // viewport幅0.5をアスペクトに掛けるため、ここではaspectRatioを再設定しない
+    if (useStereoTrans) {
+      const lookDir = normalize3(target.x - basePos.x, target.y - basePos.y, target.z - basePos.z);
+      let right = cross(lookDir, up);
+      if (lengthSquared(right.x, right.y, right.z) < 1e-12) {
+        right = { x: 1.0, y: 0.0, z: 0.0 };
+      } else {
+        right = normalize3(right.x, right.y, right.z);
+      }
+      camL.position.set(basePos.x + right.x * STEREO_TRANS, basePos.y + right.y * STEREO_TRANS, basePos.z + right.z * STEREO_TRANS);
+      camR.position.set(basePos.x - right.x * STEREO_TRANS, basePos.y - right.y * STEREO_TRANS, basePos.z - right.z * STEREO_TRANS);
+      camL.target.set(target.x, target.y, target.z);
+      camR.target.set(target.x, target.y, target.z);
+    } else {
+      // 注視点（target）まわりに視点を±STEREO_ANGLE_DEG回転させ、両眼に横方向の視差を持たせる。
+      // 視点を固定したまま視線だけを回すと視差が生じず、奥行きに依らず画面が一様に水平移動するだけになる。
+      const rad = toRadians(STEREO_ANGLE_DEG);
+      const ox = basePos.x - target.x; // 注視点→視点ベクトル
+      const oy = basePos.y - target.y;
+      const oz = basePos.z - target.z;
+      const offL = transformNormal(ox, oy, oz, rotationY(rad));
+      const offR = transformNormal(ox, oy, oz, rotationY(-rad));
+      camL.position.set(target.x + offL.x, target.y + offL.y, target.z + offL.z);
+      camR.position.set(target.x + offR.x, target.y + offR.y, target.z + offR.z);
+      camL.target.set(target.x, target.y, target.z);
+      camR.target.set(target.x, target.y, target.z);
+    }
+  }
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, (delta) => {
+    angle += useRightHandedSystem ? 0.01 : -0.01;
+    const rotX = camera_x * Math.cos(angle) - camera_z * Math.sin(angle);
+    const rotZ = camera_z * Math.cos(angle) + camera_x * Math.sin(angle);
+    const basePos = { x: rotX, y: camera_y, z: rotZ };
+    const target = { x: 0.0, y: 0.0, z: 0.0 };
+    updateStereoRig(basePos, target);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+
+    renderStereo(engine, scene, camL, camR, delta);
+    return false;
+  });
+})();
+</script>
+</head>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:1024px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0)" width="1024" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "babylon-demo",
+  "version": "0.0.1",
+  "scripts": {
+    "start": "vite",
+    "build": "vite build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "vite": "^6.4.1"
+  },
+  "dependencies": {
+    "@babylonjs/lite": "1.42.0"
+  }
+}

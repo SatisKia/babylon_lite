@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createSceneContext, registerScene, setFog } from "@babylonjs/lite";
+import { applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";
+import { _DIV, _MOD, GROUND_SIZE, Jiki, JikiJet, WAIT_1 } from "./gameCommon.js";
+import { myRunRenderLoop, useRightHandedSystem, bindKeyboard, createSpritePool, normalize3 } from "./common.js";
+
+const MODEL_DIR = "./model/";
+
+const FRAME_PER_SECOND = WAIT_1;
+
+const AMBIENT_LIGHT_COEF = 2.5; // d2js版と見た目が同じになるように係数をかける
+const DIRECTIONAL_LIGHT_COEF = 5.0; // d2js版と見た目が同じになるように係数をかける
+const BABYLON_LIGHT_SCALE = 0.22 * 2.0; // d2js版と見た目が同じになるように係数をかける
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+  // mode 3は線形フォグ（旧Scene.FOGMODE_LINEAR）
+  setFog(scene, { mode: 3, density: 0.0, start: 50.0, end: 500.0, color: [1.0, 1.0, 1.0] });
+
+  scene.imageProcessing.exposure = 1.0;
+  scene.imageProcessing.contrast = 1.0;
+
+  const camera = createFreeCamera({ x: 0.0, y: 52.0, z: 10.0 }, { x: 0.0, y: 51.0, z: 0.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 1000.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.6 * AMBIENT_LIGHT_COEF * BABYLON_LIGHT_SCALE);
+  hemi.diffuseColor = [1.0, 1.0, 1.0];
+  hemi.groundColor = [1.0, 1.0, 1.0];
+  addToScene(scene, hemi);
+
+  // Threeでのlight.position.set(-0.85, 0.8, -0.75) - BabylonのDirectionalLightは光線の進行方向 = -position
+  const lightVec = useRightHandedSystem ?
+    normalize3(0.85, -0.8, 0.75) :
+    normalize3(-0.85, -0.8, 0.75);
+  const light = createDirectionalLight([lightVec.x, lightVec.y, lightVec.z], 0.5 * DIRECTIONAL_LIGHT_COEF * BABYLON_LIGHT_SCALE);
+  light.diffuse = [1.0, 1.0, 1.0];
+  light.specular = [1.0, 1.0, 1.0];
+  light.direction.set(lightVec.x, lightVec.y, lightVec.z);
+  light.position.set(0.0, 0.0, 0.0);
+  addToScene(scene, light);
+
+  const keys = bindKeyboard(canvas3d);
+  canvas3d.focus({ preventScroll: true });
+
+  const jiki = new Jiki(1.0);
+  let jikiModel = null;
+  let groundModel = null;
+  const groundModels = [];
+  const jetList = [];
+  let jetPool = null;
+  let elapse = 0;
+
+  function setGroundTiles() {
+    if (!groundModel) {
+      return;
+    }
+    const gx = Math.floor(jiki.x() / GROUND_SIZE) * GROUND_SIZE;
+    const gz = Math.floor(jiki.z() / GROUND_SIZE) * GROUND_SIZE;
+    let i = 0;
+    for (let zz = -1; zz <= 1; zz++) {
+      for (let xx = -1; xx <= 1; xx++) {
+        if (!groundModels[i]) {
+          const m = groundModel.clone(`g${i}`, null, false);
+          groundModels[i] = m;
+        }
+        groundModels[i].position.set(gx + GROUND_SIZE * xx, 0.0, gz + GROUND_SIZE * zz);
+        i++;
+      }
+    }
+  }
+
+  function addJetParticle(jet) {
+    const sprite = jetPool.create(1.0);
+    sprite.color.r = 1.0;
+    sprite.color.g = 1.0;
+    sprite.color.b = 1.0;
+    sprite.color.a = 1.0;
+    jetList.push({ jet, sprite });
+  }
+
+  try {
+    jetPool = await createSpritePool(engine, scene, "texture/jet.png", 4000, 128, 128);
+
+    groundModel = await loadObjMtl(scene, MODEL_DIR, "ground");
+    convertMaterialsToLambert(groundModel);
+    applySmoothShading(groundModel);
+    groundModel.scaling.set(6.0, 6.0, 6.0);
+
+    jikiModel = await loadObjMtl(scene, MODEL_DIR, "jiki");
+    convertMaterialsToLambert(jikiModel);
+    applySmoothShading(jikiModel);
+    jikiModel.scaling.set(0.01, 0.01, 0.01);
+
+    setGroundTiles();
+  } catch (e) {
+    console.error(e);
+  }
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    elapse++;
+
+    jiki.update(
+      keys.has("ArrowUp"),
+      keys.has("ArrowDown"),
+      keys.has("ArrowLeft"),
+      keys.has("ArrowRight"),
+      useRightHandedSystem
+    );
+    setGroundTiles();
+    if (jikiModel) jiki.pose(jikiModel);
+
+    if (jetPool && _MOD(elapse, _DIV(WAIT_1, 15)) === 0) {
+      const vx = -jiki.vx() / WAIT_1;
+      const vy = -jiki.vy() / WAIT_1;
+      const vz = -jiki.vz() / WAIT_1;
+      const bx = jiki.x() - jiki.vx() * 1.5;
+      const by = jiki.y() - jiki.vy() * 1.5;
+      const bz = jiki.z() - jiki.vz() * 1.5;
+      const { right } = jiki.jetOffsetWorld();
+      addJetParticle(new JikiJet(bx + right.x, by + right.y, bz + right.z, vx, vy, vz));
+      addJetParticle(new JikiJet(bx - right.x, by - right.y, bz - right.z, vx, vy, vz));
+    }
+
+    for (let i = jetList.length - 1; i >= 0; i--) {
+      const { jet, sprite } = jetList[i];
+      if (!jet.update()) {
+        sprite.dispose();
+        jetList.splice(i, 1);
+        continue;
+      }
+      sprite.position.set(jet.x(), jet.y(), jet.z());
+      sprite.color.a = jet.trans();
+    }
+
+    const camera_vx = -jiki.vx() * 10.0;
+    const camera_vy = -jiki.vy() * 10.0;
+    const camera_vz = -jiki.vz() * 10.0;
+    const look_x = jiki.x();
+    const look_y = jiki.y() + 1.0; // 自機の少し上
+    const look_z = jiki.z();
+    const camera_x = look_x + camera_vx;
+    const camera_y = look_y + camera_vy + 1.0; // 少し上から見下ろす
+    const camera_z = look_z + camera_vz;
+    camera.position.set(camera_x, camera_y, camera_z);
+    camera.target.set(look_x, look_y, look_z);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.strokeStyle = "rgb(0, 0, 0)";
+    context.strokeRect(0, 0, canvas2d.width - 1, canvas2d.height - 1);
+  });
+})();
+</script>
+</head>
+<style type="text/css">
+#hoge_canvas:focus,
+#hoge_canvas:focus-visible {
+  outline: none;
+}
+</style>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); pointer-events:none" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

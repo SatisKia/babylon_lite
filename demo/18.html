@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createEngine, createFreeCamera, createLines, createQuatFromRotationMat4, createSceneContext, registerScene } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, multiplyRowMajor, rotationX, rotationY, rotationZ, toRadians } from "./common.js";
+
+const FRAME_PER_SECOND = 30/*フレーム*/;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  const camera = createFreeCamera({ x: 0.0, y: 0.0, z: 0.0 }, { x: 0.0, y: 0.0, z: useRightHandedSystem ? -1.0 : 1.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 100.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  const points = [
+    { x: -1.0, y: -1.0, z: -1.0 },
+    { x:  1.0, y: -1.0, z: -1.0 },
+    { x:  1.0, y:  1.0, z: -1.0 },
+    { x: -1.0, y:  1.0, z: -1.0 },
+    { x: -1.0, y: -1.0, z:  1.0 },
+    { x:  1.0, y: -1.0, z:  1.0 },
+    { x:  1.0, y:  1.0, z:  1.0 },
+    { x: -1.0, y:  1.0, z:  1.0 },
+  ];
+  const linePairs = [
+    [0, 1], [1, 2], [2, 3], [3, 0],
+    [4, 5], [5, 6], [6, 7], [7, 4],
+    [0, 4], [1, 5], [2, 6], [3, 7],
+  ];
+  const lineR = useRightHandedSystem ? 1.0 : -1.0;
+  const matrix = multiplyRowMajor(rotationX(lineR * toRadians(36.0)), multiplyRowMajor(rotationY(lineR * toRadians(24.0)), rotationZ(toRadians(12.0)))); // Rz*Ry*Rx
+  const lineQuat = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
+  const lineColor = { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+  for (const [a, b] of linePairs) {
+    const line = createLines(engine, {
+      name: `ln_${a}_${b}`,
+      points: [points[a], points[b]],
+      color: lineColor,
+    });
+    line.position.set(0.0, 0.0, useRightHandedSystem ? -6.0 : 6.0);
+    line.rotationQuaternion.set(lineQuat.x, lineQuat.y, lineQuat.z, lineQuat.w);
+    addToScene(scene, line);
+  }
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+  });
+})();
+</script>
+</head>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0)" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

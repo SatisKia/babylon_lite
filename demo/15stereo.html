@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createGround, createHemisphericLight, createPbrMaterial, createPcfDirectionalShadowGenerator, createQuatFromRotationMat4, createSceneContext, createTransformNode, registerSceneWithShadowSupport, setPbrClearCoat, updateMeshGeometry } from "@babylonjs/lite";
+import { applyDiffuse, applyDiffuseMapsFromUrls, applyKaBlendToDiffuse, applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";
+import { myRunRenderLoop, useRightHandedSystem, addShadowCaster, bindKeyboard, bindNode, bindPointer, computeNormals, lengthSquared, multiplyRowMajor, normalize3, renderStereo, rotationX, rotationY, rotationZ, toRadians, transformNormal } from "./common.js";
+
+const MODEL_DIR = "./model/";
+
+const useStereoTrans = false;
+const STEREO_TRANS = 0.2; // 位置ずらし
+const STEREO_ANGLE_DEG = 1.5; // トウイン
+
+const AMBIENT_LIGHT_COEF = 1.0;
+const DIRECTIONAL_LIGHT_COEF = 1.0;
+
+const GROUND_MODEL_SCALE = 0.033;
+const GROUND_PLANE_SIZE = 200 * GROUND_MODEL_SCALE;
+const WATER_METALNESS = 0.12;
+const WATER_ROUGHNESS = 0.05;
+const WATER_CLEARCOAT = 0.92;
+const WATER_CLEARCOAT_ROUGHNESS = 0.03;
+const WATER_IOR = 1.333;
+
+const WATER_MESH_SEGMENTS_X = 192;
+const WATER_MESH_SEGMENTS_Z = 192;
+const WATER_SUBDIV = Math.max(WATER_MESH_SEGMENTS_X, WATER_MESH_SEGMENTS_Z);
+const WAVE_RIPPLE_DENSITY_X = 3.0;
+const WAVE_RIPPLE_DENSITY_Z = 3.0;
+const WAVE_ANIM_SPEED = 0.25;
+const WAVE_AMPLITUDE = 0.05;
+const WAVE_PHASE_RATIO = 0.7;
+const WAVE_FBM_SUM_MAX = 0.5;
+const WAVE_COMBINED_FREQ_X = WAVE_RIPPLE_DENSITY_X;
+const WAVE_COMBINED_FREQ_Z = WAVE_RIPPLE_DENSITY_Z;
+const WAVE_COMBINED_AMP_Z_RATIO = 0.2;
+const WAVE_COMBINED_SPEED = 1.5;
+const WAVE_COMBINED_NOISE_STRENGTH = 0.5;
+const WAVE_COMBINED_NOISE_AMP = 0.5;
+const WAVE_COMBINED_NOISE_U = 0.06;
+const WAVE_COMBINED_NOISE_TIME = 0.1;
+
+let dispMesh = false;
+let meshObjRoot = null;
+let waveType = 0;
+
+function myRandom(ix, iy) {
+  const t = Math.sin(ix * 12.9898 + iy * 78.233) * 43758.5453123;
+  return t - Math.floor(t);
+}
+function combinedWave(x, zPlane, freq, amp, speedMul, elapseT, dx, dz, withNoise) {
+  const r = useRightHandedSystem ? 1.0 : -1.0;
+  let phase = (r * (x * dx + zPlane * dz)) * freq + elapseT * WAVE_COMBINED_SPEED * speedMul;
+  let a = amp;
+  if (withNoise) {
+    const ncx = (r * x) * dx * WAVE_COMBINED_NOISE_U;
+    const ncz = (r * zPlane) * dz * WAVE_COMBINED_NOISE_U + elapseT * WAVE_COMBINED_NOISE_TIME;
+    const scale = 1.0;
+    let nr = 0.0;
+    let ampN = 1.0;
+    let fr = 1.0;
+    for (let o = 0; o < 4; o++) {
+      const fbx = ncx * fr * scale;
+      const fby = ncz * fr * scale;
+      const fi = Math.floor(fbx);
+      const fj = Math.floor(fby);
+      const f = fbx - fi;
+      const g = fby - fj;
+      const ra = myRandom(fi, fj);
+      const rb = myRandom(fi + 1, fj);
+      const rc = myRandom(fi, fj + 1);
+      const rd = myRandom(fi + 1, fj + 1);
+      const u = f * f * (3.0 - 2.0 * f);
+      const v = g * g * (3.0 - 2.0 * g);
+      const sm = ra + (rb - ra) * u + (rc - ra) * v * (1 - u) + (rd - rb) * u * v;
+      nr += ampN * sm;
+      ampN *= 0.5;
+      fr *= 2.0;
+    }
+    const nv = (nr / WAVE_FBM_SUM_MAX) * WAVE_COMBINED_NOISE_STRENGTH;
+    phase += nv * Math.PI;
+    a *= 1.0 + nv * WAVE_COMBINED_NOISE_AMP;
+  }
+  return Math.sin(phase) * a;
+}
+
+let image_loaded = false;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  const lookY = 0.0;
+  const camL = createFreeCamera({ x: STEREO_TRANS, y: lookY, z: 7.5 }, { x: 0.0, y: lookY, z: 0.0 });
+  camL.name = "camL";
+  camL.nearPlane = 0.1;
+  camL.farPlane = 100.0;
+  camL.fov = Math.PI / 4.0; // 45deg
+  camL.viewport = { x: 0.0, y: 0.0, width: 0.5, height: 1.0 };
+  scene.camera = camL;
+  scene.activeCamera = camL;
+  addToScene(scene, camL);
+  const camR = createFreeCamera({ x: -STEREO_TRANS, y: lookY, z: 7.5 }, { x: 0.0, y: lookY, z: 0.0 });
+  camR.name = "camR";
+  camR.nearPlane = 0.1;
+  camR.farPlane = 100.0;
+  camR.fov = Math.PI / 4.0; // 45deg
+  camR.viewport = { x: 0.5, y: 0.0, width: 0.5, height: 1.0 };
+  scene.camera = camR;
+  scene.activeCamera = camR;
+  addToScene(scene, camR);
+
+  const scenePivot = bindNode(scene, createTransformNode("pivot", 0.0, lookY, 0.0));
+  addToScene(scene, scenePivot);
+
+  let lightX = useRightHandedSystem ? -3.0 : 3.0;
+  let lightY = 7.5;
+  let lightZ = 3.5;
+  const LIGHT_STEP = 0.1;
+
+  let rotateX = 25.0;
+  let rotateY = 25.0;
+
+  const lightHelper = bindNode(scene, createTransformNode("lightHelper"));
+  addToScene(scene, lightHelper);
+  lightHelper.setParent(scenePivot);
+
+  // ライブミラー（MirrorTexture）はLiteに無いため省略。ステレオはミラー無しのシーンを左右ビューポートで描く
+  // 細分割メッシュのYを毎フレーム更新（Three.js版と同様、波面のみ）
+  const water = createGround(engine, {
+    width: GROUND_PLANE_SIZE,
+    height: GROUND_PLANE_SIZE,
+    subdivisions: WATER_SUBDIV,
+  });
+  water.name = "water";
+  const waterF0 = (WATER_IOR - 1.0) / (WATER_IOR + 1.0);
+  // 元のalbedoは灰（反射テクスチャ前提）。反射が無いので水面色のPBRにする
+  const waterMaterial = createPbrMaterial({
+    baseColorFactor: [0.12, 0.38, 0.72, 1.0],
+    metallicFactor: WATER_METALNESS,
+    roughnessFactor: WATER_ROUGHNESS,
+    alpha: 0.58,
+    alphaBlend: true,
+    doubleSided: true,
+    reflectance: waterF0 * waterF0,
+  });
+  setPbrClearCoat(waterMaterial, {
+    isEnabled: true,
+    intensity: WATER_CLEARCOAT,
+    roughness: WATER_CLEARCOAT_ROUGHNESS,
+  });
+  water.material = waterMaterial;
+  water.receiveShadows = true;
+  water.position.y = 0.02;
+  bindNode(scene, water);
+  addToScene(scene, water);
+  water.setParent(scenePivot);
+  const waterPositions = water._cpuPositions;
+  const waterIndices = water._cpuIndices;
+  const waterUvs = water._cpuUvs;
+
+  const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.5 * AMBIENT_LIGHT_COEF);
+  hemi.diffuseColor = [1.0, 1.0, 1.0];
+  hemi.groundColor = [1.0, 1.0, 1.0];
+  hemi.specularColor = [1.0, 1.0, 1.0];
+  addToScene(scene, hemi);
+
+  const light = createDirectionalLight([0.0, -1.0, 0.0], 1.0 * DIRECTIONAL_LIGHT_COEF);
+  light.diffuse = [1.0, 1.0, 1.0];
+  light.specular = [1.0, 1.0, 1.0];
+  addToScene(scene, light);
+  // shadowMinZ=0.5 / shadowMaxZ=40 / bias=0.0008 / PCF QUALITY_HIGH（5×5）
+  const shadowExtent = 12.0 * (GROUND_PLANE_SIZE / 20.0);
+  const shadowFrustumSize = Math.max(shadowExtent, 8); // 未適用。createPcfDirectionalShadowGeneratorはマップサイズのみ
+  light.shadowGenerator = createPcfDirectionalShadowGenerator(engine, light, { mapSize: 2048, forceRefreshEveryFrame: true });
+  light.metadata = { ...(light.metadata || {}), casters: new Set() };
+
+  function updateStereoRig() {
+    const baseX = 0.0;
+    const baseY = 0.0;
+    const baseZ = 7.5;
+    const tx = 0.0;
+    const ty = lookY;
+    const tz = 0.0;
+    // ビューポート幅0.5が実効アスペクトに入るので、cam.aspectRatioは個別に上書きしない
+    if (useStereoTrans) {
+      camL.position.set(baseX + STEREO_TRANS, baseY, baseZ);
+      camR.position.set(baseX - STEREO_TRANS, baseY, baseZ);
+    } else {
+      // 注視点（target）まわりに視点を±STEREO_ANGLE_DEG回転させ、両眼に横方向の視差を持たせる。
+      // 視点を固定したまま視線だけを回すと視差が生じず、奥行きに依らず画面が一様に水平移動するだけになる。
+      const rad = toRadians(STEREO_ANGLE_DEG);
+      const ox = baseX - tx;
+      const oy = baseY - ty;
+      const oz = baseZ - tz;
+      const offL = transformNormal(ox, oy, oz, rotationY(rad));
+      const offR = transformNormal(ox, oy, oz, rotationY(-rad));
+      camL.position.set(tx + offL.x, ty + offL.y, tz + offL.z);
+      camR.position.set(tx + offR.x, ty + offR.y, tz + offR.z);
+    }
+    camL.target.set(tx, ty, tz);
+    camR.target.set(tx, ty, tz);
+  }
+
+  function childMeshesOf(root) {
+    const meshes = root.getChildMeshes ? root.getChildMeshes(true) : [];
+    if (root.getClassName && root.getClassName() === "Mesh") meshes.push(root);
+    return meshes;
+  }
+
+  const specs = [
+    { name: "witch", scale: 0.015, pos: [0.0, 0.05, 0.0], diffuse: 0.8 },
+    { name: "cat", scale: 0.005, pos: [useRightHandedSystem ? -1.5 : 1.5, 0.4, 0.5] },
+    { name: "swan", scale: 0.005, pos: [useRightHandedSystem ? 2.0 : -2.0, 2.0, 0.5], kaBlend: 0.35 },
+    { name: "mesh", scale: GROUND_MODEL_SCALE, pos: [0.0, 1.2, -1.5] },
+  ];
+  try {
+    for (const s of specs) {
+      const root = await loadObjMtl(scene, MODEL_DIR, s.name);
+      convertMaterialsToLambert(root);
+      if (s.name === "witch") {
+        await applyDiffuseMapsFromUrls(scene, root, [
+          { materialName: "kao", url: "texture/kao.jpg" },
+          { materialName: "body", url: "texture/body.jpg" },
+          { materialName: "fire", url: "texture/fire.jpg" },
+        ]);
+      }
+      if (s.name === "mesh") {
+        await applyDiffuseMapsFromUrls(scene, root, [
+          { materialName: "mat1", url: "texture/mesh.png" },
+        ]);
+      }
+      if (s.diffuse !== undefined) applyDiffuse(root, [s.diffuse, s.diffuse, s.diffuse]);
+      if (s.kaBlend !== undefined) applyKaBlendToDiffuse(root, s.kaBlend);
+      applySmoothShading(root);
+      root.scaling.set(s.scale, s.scale, s.scale);
+      root.position.set(s.pos[0], s.pos[1], s.pos[2]);
+      const castShadow = !s.ground;
+      for (const mesh of childMeshesOf(root)) {
+        if (castShadow) addShadowCaster(light, mesh);
+        mesh.receiveShadows = true;
+      }
+      root.setParent(scenePivot);
+      if (s.name === "mesh") meshObjRoot = root;
+    }
+    if (meshObjRoot) meshObjRoot.setEnabled(dispMesh);
+    image_loaded = true;
+  } catch (e) {
+    console.error(e);
+  }
+
+  const keys = bindKeyboard(canvas3d);
+  canvas3d.focus({ preventScroll: true });
+  canvas3d.addEventListener("keydown", (event) => {
+    const code = event.code;
+    if (code === "Digit1" || code === "Numpad1") waveType = 0;
+    else if (code === "Digit2" || code === "Numpad2") waveType = 1;
+    else if (code === "Digit3" || code === "Numpad3") waveType = 2;
+  });
+
+  let elapse = 0;
+
+  await registerSceneWithShadowSupport(scene);
+  myRunRenderLoop(engine, () => (image_loaded ? 30/*フレーム*/ : 10/*フレーム*/), (delta) => {
+    if (keys.has("ArrowUp")) lightY += LIGHT_STEP;
+    if (keys.has("ArrowDown")) lightY -= LIGHT_STEP;
+    if (keys.has("ArrowLeft")) lightX -= useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
+    if (keys.has("ArrowRight")) lightX += useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
+    if (keys.has("KeyZ")) lightZ += LIGHT_STEP;
+    if (keys.has("KeyX")) lightZ -= LIGHT_STEP;
+
+    elapse += WAVE_ANIM_SPEED;
+    if (waterPositions && waterIndices) {
+      for (let i = 0; i < waterPositions.length; i += 3) {
+        const x = waterPositions[i];
+        const zPlane = waterPositions[i + 2];
+        let hVal;
+        if (waveType === 0) {
+          const r = useRightHandedSystem ? 1.0 : -1.0;
+          hVal =
+            WAVE_AMPLITUDE *
+            Math.sin(x * WAVE_RIPPLE_DENSITY_X + r * elapse) *
+            Math.cos(zPlane * WAVE_RIPPLE_DENSITY_Z + r * elapse * WAVE_PHASE_RATIO);
+        } else {
+          const useNoise = waveType === 2;
+
+          const ax = WAVE_AMPLITUDE * 0.38;
+          const az = WAVE_AMPLITUDE * 0.38 * WAVE_COMBINED_AMP_Z_RATIO;
+
+          hVal = 0.0;
+          hVal += combinedWave(x, zPlane, WAVE_COMBINED_FREQ_X, ax, 1.0, elapse, 1.0, 0.0, useNoise);
+          hVal += combinedWave(x, zPlane, WAVE_COMBINED_FREQ_X * 0.7, ax * 0.5, 0.8, elapse, 0.7, 0.7, useNoise);
+          hVal += combinedWave(x, zPlane, WAVE_COMBINED_FREQ_X * 1.5, ax * 0.3, 1.2, elapse, 0.3, 0.9, useNoise);
+          hVal += combinedWave(x, zPlane, WAVE_COMBINED_FREQ_Z, az, 1.0, elapse, 0.0, 1.0, useNoise);
+          hVal += combinedWave(x, zPlane, WAVE_COMBINED_FREQ_Z * 0.7, az * 0.5, 0.8, elapse, 0.7, 0.7, useNoise);
+          hVal += combinedWave(x, zPlane, WAVE_COMBINED_FREQ_Z * 1.5, az * 0.3, 1.2, elapse, 0.3, 0.9, useNoise);
+        }
+        waterPositions[i + 1] = hVal;
+      }
+      const normals = computeNormals(waterPositions, waterIndices);
+      updateMeshGeometry(engine, water, waterPositions, normals, waterIndices, waterUvs);
+    }
+
+    // 回転はimageのロード完了後に反映
+    if (image_loaded) {
+      const rx = toRadians(rotateX);
+      const ry = (useRightHandedSystem ? 1.0 : -1.0) * toRadians(rotateY);
+      // rotZ.multiply(rotY.multiply(rotX))
+      const matrix = multiplyRowMajor(rotationZ(0.0), multiplyRowMajor(rotationY(ry), rotationX(rx)));
+      const quat = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
+      scenePivot.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+    }
+
+    lightHelper.position.set(lightX, lightY - lookY, lightZ);
+    const transLight = lightHelper.worldMatrix;
+    const lx = transLight[12];
+    const ly = transLight[13];
+    const lz = transLight[14];
+    light.position.set(lx, ly, lz);
+    const dx = 0.0 - lx;
+    const dy = lookY - ly;
+    const dz = 0.0 - lz;
+    if (lengthSquared(dx, dy, dz) > 1e-10) {
+      const n = normalize3(dx, dy, dz);
+      light.direction.set(n.x, n.y, n.z);
+    }
+
+    updateStereoRig();
+    renderStereo(engine, scene, camL, camR, delta);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.font = "24px 'MS Gothic', sans-serif";
+    context.fillStyle = "rgb(255, 0, 255)";
+    context.fillText("waveType " + waveType, 0, 24);
+    context.fillText("rotateX " + rotateX.toFixed(1), 0, 48);
+    context.fillText("rotateY " + rotateY.toFixed(1), 0, 72);
+    context.fillText("lightX " + lightX.toFixed(1), 0, 96);
+    context.fillText("lightY " + lightY.toFixed(1), 0, 120);
+    context.fillText("lightZ " + lightZ.toFixed(1), 0, 144);
+    return false;
+  });
+
+  let mouseDown = false;
+  let mouseX = 0;
+  let mouseY = 0;
+  bindPointer(canvas3d, {
+    down(e) {
+      mouseDown = true;
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    },
+    up() {
+      mouseDown = false;
+    },
+    move(e) {
+      if (!mouseDown) return;
+      rotateX += (e.clientY - mouseY) / 2.0;
+      rotateY += (e.clientX - mouseX) / 2.0;
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    },
+  });
+})();
+</script>
+</head>
+<style type="text/css">
+#hoge_canvas:focus,
+#hoge_canvas:focus-visible {
+  outline: none;
+}
+</style>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:1024px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); pointer-events:none" width="1024" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

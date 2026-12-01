@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createQuatFromRotationMat4, createSceneContext, registerScene } from "@babylonjs/lite";
+import { applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";
+import { myRunRenderLoop, useRightHandedSystem, normalize3, rotationY } from "./common.js";
+
+// Babylon.jsでは、以下の時はクォータニオンを使う（ゲーム寄りの向き制御・補間）
+// ・球面線形補間（slerp）や、前フレームからの積み重ねで向きを更新するとき
+// ・物理・キャラの姿勢・飛行機・宇宙船のように複数軸が強く絡むとき
+// ・Quaternion.FromRotationMatrixやLookAt系の結果をそのままrotationQuaternionに代入するとき
+// ・ジンバルロック（ある特定の姿勢で「3つの角のうち2つが同じ回転の役割になってしまい、実質の向きの自由度が1つ失われる」現象。例：ピッチ±90deg付近でヨーとロールが「同じ軸の回転」に見える）を避けたいとき
+const useQuaternion = false;
+
+const MODEL_DIR = "./model/";
+
+const WAIT_1 = 60/*フレーム*/;
+const FRAME_PER_SECOND = WAIT_1;
+
+const AMBIENT_LIGHT_COEF = 2.5; // d2js版と見た目が同じになるように係数をかける
+const DIRECTIONAL_LIGHT_COEF = 5.0; // d2js版と見た目が同じになるように係数をかける
+const BABYLON_LIGHT_SCALE = 0.22 * 2.0; // d2js版と見た目が同じになるように係数をかける
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+const jikiX = 0.0;
+const jikiY = 50.0;
+const jikiZ = 0.0;
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+  scene.imageProcessing.exposure = 0.85;
+  scene.imageProcessing.contrast = 1.05;
+
+  const camera = createFreeCamera({ x: 0.0, y: 52.0, z: 10.0 }, { x: jikiX, y: jikiY + 1.0, z: jikiZ });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 1000.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.6 * AMBIENT_LIGHT_COEF * BABYLON_LIGHT_SCALE);
+  hemi.diffuseColor = [1.0, 1.0, 1.0];
+  hemi.groundColor = [1.0, 1.0, 1.0];
+  addToScene(scene, hemi);
+
+  // Threeでのlight.position.set(-0.85, 0.8, -0.75) - BabylonのDirectionalLightは光線の進行方向 = -position
+  const lightVec = useRightHandedSystem ?
+    normalize3(0.85, -0.8, 0.75) :
+    normalize3(-0.85, -0.8, 0.75);
+  const light = createDirectionalLight([lightVec.x, lightVec.y, lightVec.z], 0.5 * DIRECTIONAL_LIGHT_COEF * BABYLON_LIGHT_SCALE);
+  light.diffuse = [1.0, 1.0, 1.0];
+  light.specular = [1.0, 1.0, 1.0];
+  light.direction.set(lightVec.x, lightVec.y, lightVec.z);
+  light.position.set(0.0, 0.0, 0.0);
+  addToScene(scene, light);
+
+  try {
+    const groundModel = await loadObjMtl(scene, MODEL_DIR, "ground");
+    convertMaterialsToLambert(groundModel);
+    applySmoothShading(groundModel);
+    groundModel.scaling.set(6.0, 6.0, 6.0);
+
+    const jikiModel = await loadObjMtl(scene, MODEL_DIR, "jiki");
+    convertMaterialsToLambert(jikiModel);
+    applySmoothShading(jikiModel);
+    jikiModel.scaling.set(0.01, 0.01, 0.01);
+    jikiModel.position.set(jikiX, jikiY, jikiZ);
+    if (useQuaternion) {
+      // 左手系デモ向け：Y軸180deg（オイラーの「rotation.y = -Math.PI」と同じ向き。Matrix.RotationY(±π)は同一）
+      const matrix = rotationY(Math.PI);
+      const quat = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
+      jikiModel.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+    } else {
+      const matrix = rotationY(-Math.PI);
+      const quat = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
+      jikiModel.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    const camera_vx = 0.0;
+    const camera_vy = 0.0;
+    const camera_vz = 10.0;
+    const look_x = jikiX;
+    const look_y = jikiY + 1.0; // 自機の少し上
+    const look_z = jikiZ;
+    const camera_x = look_x + camera_vx;
+    const camera_y = look_y + camera_vy + 1.0; // 少し上から見下ろす
+    const camera_z = look_z + camera_vz;
+    camera.position.set(camera_x, camera_y, camera_z);
+    camera.target.set(look_x, look_y, look_z);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.strokeStyle = "rgb(0, 0, 0)";
+    context.strokeRect(0, 0, canvas2d.width - 1, canvas2d.height - 1);
+  });
+})();
+</script>
+</head>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0)" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>

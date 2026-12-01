@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addToScene, createEngine, createFreeCamera, createPbrMaterial, createPlane, createQuatFromRotationMat4, createSceneContext, enableMaterialUvTransform, getMeshGeometry, loadTexture2D, markMaterialUboDirty, registerScene, setPbrGammaAlbedo, setPbrUnlit, updateMeshGeometry } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, flipWinding, multiplyRowMajor, rotationX, rotationY, rotationZ, toRadians } from "./common.js";
+
+const FRAME_PER_SECOND = 30/*フレーム*/;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  const camera = createFreeCamera({ x: 0.0, y: 0.0, z: 0.0 }, { x: 0.0, y: 0.0, z: useRightHandedSystem ? -1.0 : 1.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 100.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  const mesh = createPlane(engine, { width: 2, height: 2 });
+  mesh.name = "plane";
+  if (useRightHandedSystem) {
+    const geometry = getMeshGeometry(mesh);
+    if (geometry) {
+      flipWinding(geometry.indices); // 右手系＋Threeと同じ捲き順だと裏面扱いになるので反転（インデックスの入れ替えのみ）
+      updateMeshGeometry(engine, mesh, geometry.positions, geometry.normals, geometry.indices, geometry.uvs);
+    }
+  }
+
+  const texture = await loadTexture2D(engine, "texture/sample1.png", {
+    invertY: true,
+    mipMaps: false,
+    minFilter: "linear",
+    magFilter: "linear",
+  });
+
+  const material = createPbrMaterial({
+    metallicFactor: 0,
+    roughnessFactor: 1,
+    baseColorFactor: [1.0, 1.0, 1.0, 1.0],
+  });
+  setPbrUnlit(material);
+  setPbrGammaAlbedo(material); // LiteのPBRは出力時にガンマ補正する。Babylon.jsと同じくアルベドを一旦線形へ戻す
+  material.baseColorTexture = texture;
+  material.alphaBlend = true;
+  enableMaterialUvTransform(material);
+  mesh.material = material;
+  addToScene(scene, mesh);
+
+  mesh.position.set(0.0, 0.0, useRightHandedSystem ? -6.0 : 6.0);
+  const rotS = useRightHandedSystem ? 1.0 : -1.0;
+  const rotX = rotS * toRadians(45.0);
+  const rotY = rotS * toRadians(30.0);
+  const rotZ = toRadians(15.0);
+  const matrix = multiplyRowMajor(rotationX(rotX), multiplyRowMajor(rotationY(rotY), rotationZ(rotZ))); // Rz*Ry*Rx
+  const quat = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
+  mesh.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+
+  let scroll = 0.0;
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    scroll -= 0.01;
+    texture.uOffset = scroll;
+    texture.vOffset = -scroll;
+    markMaterialUboDirty(material);
+
+    // 2Dグラフィック画面の描画
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.font = "24px 'MS Gothic', sans-serif";
+    context.fillStyle = "rgb(255, 0, 255)";
+    context.fillText("fps " + engine.getFps().toFixed(1), 0, 24);
+  });
+})();
+</script>
+</head>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0)" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>
