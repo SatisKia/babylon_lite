@@ -39,11 +39,11 @@ export default defineConfig({
 });
 ```
 
--`root`は`vite.config.js`があるフォルダです。HTMLとJSをその直下から配信します。
--`input`は、そのフォルダの`*.html`をすべてビルド対象にします。キーは拡張子を除いたファイル名（`2.html`なら`2`）です。HTMLを追加すると、次回の起動とビルドから自動で含まれます。
--`server.port`は開発サーバのポートです。URLは`http://localhost:5173/2.html`のように、ファイル名に`.html`が付きます。
--`build.rollupOptions.input`は`npm run build`用です。複数ページを1つのViteプロジェクトにまとめるために、検出したHTMLをそのまま渡しています。
--右手系にするときは`resolve.conditions`へ`babylon-lite-rh`を足します。手順は「座標系と行列」です。
+- `root`は`vite.config.js`があるフォルダです。HTMLとJSをその直下から配信します。
+- `input`は、そのフォルダの`*.html`をすべてビルド対象にします。キーは拡張子を除いたファイル名（`2.html`なら`2`）です。HTMLを追加すると、次回の起動とビルドから自動で含まれます。
+- `server.port`は開発サーバのポートです。URLは`http://localhost:5173/2.html`のように、ファイル名に`.html`が付きます。
+- `build.rollupOptions.input`は`npm run build`用です。複数ページを1つのViteプロジェクトにまとめるために、検出したHTMLをそのまま渡しています。
+- 右手系にするときは`resolve.conditions`へ`babylon-lite-rh`を足します。手順は「座標系と行列」です。
 
 ## 起動
 
