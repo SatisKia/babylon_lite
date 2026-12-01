@@ -4,6 +4,13 @@
 <meta charset="utf-8" />
 <title></title>
 <script src="api.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "@babylonjs/lite": "./node_modules/@babylonjs/lite/dist/index.js"
+  }
+}
+</script>
 <script type="module">
 import { addToScene, captureScreenshot, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createPcfDirectionalShadowGenerator, createQuatFromRotationMat4, createSceneContext, registerSceneWithShadowSupport, setFog } from "@babylonjs/lite";
 import { applyAmbient, applyDiffuse, applyGouraudShading, applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";

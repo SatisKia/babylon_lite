@@ -105,7 +105,7 @@ export default defineConfig({
 
 この条件は`@babylonjs/lite`本体の座標系だけを右手系にします。OBJの巻き順、ライトのX符号、スプライトの`flipX`、自機のヨーは`useRightHandedSystem`を見ているので、demoとgameの`common.js`でこの値を`true`にします。
 
-- メッシュの姿勢は`multiplyRowMajor(rotationX(rx), multiplyRowMajor(rotationY(ry), rotationZ(rz)))`を`Float32Array`にして`createQuatFromRotationMat4`する。Babylon.jsの`rotX.multiply(rotY.multiply(rotZ))`と同じです。
+- メッシュの姿勢は`multiplyRowMajor(rotationX(rx), multiplyRowMajor(rotationY(ry), rotationZ(rz)))`を`Float32Array`にして`createQuatFromRotationMat4`します。Babylon.jsの`rotX.multiply(rotY.multiply(rotZ))`と同じです。
 - シーンのピボット`rotZ.multiply(rotY.multiply(rotX))`は`multiplyRowMajor(rotZ, multiplyRowMajor(rotY, rotX))`です。
 - 自機の姿勢はこれとは別です。`gameCommon.js`の`quaternionJikiPose`は`Rz * (Rx * Ry)`で、角度は`(-rx, ry + 180, rz)`です。
 - `Vector3.TransformCoordinates`は`transformCoordinates`（列ベクトルとの内積）です。
@@ -443,3 +443,63 @@ demo/16のステレオ版です。視差の作り方はdemo/15stereoと同じで
 ### game/9stereo.html
 
 game/9のステレオ版です。左右ビューポートと`renderStereo`はdemoのステレオと同じです。ゲームパッドのボタン判定と音声の再生経路は、このHTMLにはありません。
+
+## Electronによるパッケージング
+
+Babylon.js版の`electron.bat`は、HTMLとJSを`build/tmp`へ集め、`merge-package.js`でElectron用の`package.json`にWeb側の`dependencies`を足し、`electron-packager`でWindows x64のexeを作ります。ウィンドウは640×480、`useContentSize`、リサイズ不可、メニューなし、`preload.js`です。`api.js`は`window.desktopAppAPI = window.electronAPI`です。原本はElectron 24.1.3で`loadFile`（`file://`）していました。WebGLは`file://`で動作し、Babylon.jsはスクリプトタグで読まれるので、パッケージ名の解決は不要でした。
+
+Babylon Liteのdemoとgameを同じ手順のまま起動すると、次の2点で止まります。
+
+1. HTMLは`<script type="module">`から`@babylonjs/lite`をimportします。Chromiumのモジュールローダはこのパッケージ名を解決できません。`lib/index.js`への相対パスでも、中の`#coordinate-system`（Nodeのpackage imports）で同じ失敗になります。
+2. 描画はWebGPUです。`navigator.gpu`はsecure contextにだけあり、`file://`にはありません。Electron 24.1.3はChromium 112で、WebGPUが既定で入る前です。既定有効化はChromium 113からです。
+
+対応は次のとおりです。
+
+`demo/13.html`と`game/9.html`では、moduleスクリプトの前にimport mapを置き、`@babylonjs/lite`を配布用の単一ファイルへ向けます。`dist/index.js`は`#coordinate-system`を左手系として取り込んだESモジュールです。import mapは、同じ文書から読む`common.js`などにも効きます。
+
+```html
+<script type="importmap">
+{
+  "imports": {
+    "@babylonjs/lite": "./node_modules/@babylonjs/lite/dist/index.js"
+  }
+}
+</script>
+```
+
+Viteの`npm start`はimportを`/node_modules/.vite/deps/@babylonjs_lite.js`へ書き換えるので、開発サーバではこのmapは使われません。右手系の`babylon-lite-rh`はViteの`resolve.conditions`で切り替えます。Electronのこのmapは`dist/index.js`固定で、左手系のままです。
+
+`demo/electron/package.json`と`game/electron/package.json`の`electron`、および両方の`electron.bat`の`--electron-version`は`45.5.0`です。`demo/electron/index.js`と`game/electron/index.js`は、`app.ready`より前にスキーム`app`を特権登録します。権限は`standard`、`secure`、`supportFetchAPI`、`corsEnabled`、`stream`です。`protocol.handle`が`app://localhost/...`をアプリディレクトリ内のファイルへ対応させ、`net.fetch`で返します。demoは`app://localhost/13.html`、gameは`app://localhost/9.html`を開きます。相対URL（`./common.js`、`model/`、`texture/`、gameの`mp3/`、import mapの`./node_modules/...`）はこのオリジン基準です。ディレクトリの外へのパスと、ファイルでないパスは404です。
+
+`electron.bat`のコピー、`merge-package.js electron`、`npm install`、`electron-packager`の順は原本と同じです。`electron-packager`はPATH上のコマンドを使います。packagerの既定ignoreに`\.o(bj)?$`があるため、OBJはパッケージから外れ、MTLは残ります。batはpackagerのあとモデルを`resources\app\model`へコピーします。成果物は`demo/build/babylon_demo-win32-x64/babylon_demo.exe`と`game/build/babylon_game-win32-x64/babylon_game.exe`です。
+
+Windowsでは`requestAdapter()`の`powerPreference`が無視される旨がコンソールに出ます。アダプタの取得と描画は続きます。
+
+## NW.jsによるパッケージング
+
+Babylon.js版の`nwjs.bat`は、HTMLとJSを`build/tmp`へ集め、`merge-package.js nwjs`でマニフェストにWeb側の`dependencies`を足し、`npm install --production`のあと`nwbuild`でWindows x64のexeを作ります。ウィンドウは640×480、リサイズ不可です。`api.js`は`nwjs/src/api.js`で、`nw.Window`を使います。原本のNW.jsは0.79.1（Chromium 116.0.5845.96）です。アプリのページは`chrome-extension://`で、secure contextです。`navigator.gpu`はこのオリジンで使えます。Electronの`app://`への載せ替えは、NW.jsには不要です。
+
+パッケージ名の解決は、Electron対応で`demo/13.html`と`game/9.html`に入れたimport mapがそのまま有効です。`nwjs.bat`はこのHTMLをコピーします。`@babylonjs/lite`は`./node_modules/@babylonjs/lite/dist/index.js`を指し、`npm install --production`がこのファイルを`build/tmp`へ入れます。import mapは同じ文書の`common.js`などにも効きます。`dist/index.js`は左手系に解決済みです。Viteの`babylon-lite-rh`は、NW.jsのこのmapには入りません。
+
+`demo/nwjs/package.json`と`game/nwjs/package.json`の`nw`は`0.119.2-sdk`です。`demo/nwjs/src/package.json`と`game/nwjs/src/package.json`の`nwbuild.version`は`0.119.2`です。0.119.2はChromium 156で、Electron 45.5.0のChromium 156.0.8078.109と同じ世代です。`chromium-args`は`--disable-devtools`のままです。`nwbuild`はPATH上のコマンドを使います。モデルはビルド前に`build/tmp/model`へコピーされ、そのまま包まれます。成果物は`demo/build/out/babylon_demo.exe`と`game/build/out/babylon_game.exe`です。
+
+0.79.1（Chromium 116）では、Babylon Liteがキャンバスに指定する`alphaMode: "opaque"`が画面合成で守られません。噴射などの半透明ビルボードは、色を背景へ混ぜたあと、表示時にアルファでもう一度掛けられます。透明な部分は黒くなります。0.119.2ではこの合成がElectronと同じになり、噴射の透過は黒くなりません。0.79系の次の小さい更新では、この差は埋まりません。
+
+## Viteのビルドをパッケージする場合
+
+`electron-vite.bat`と`nwjs-vite.bat`は、`vite build`の成果物をElectronとNW.jsでexeにします。demoとgameのそれぞれにあります。開くHTMLは`electron.bat`と`nwjs.bat`と同じで、demoは`13.html`、gameは`9.html`です。前提は、そのフォルダで`npm install`済みであることと、PATHに`electron-packager`と`nwbuild`があることです。バッチは開始時に`build/tmp`を消し、`vite build`からやり直します。成果物のパスはソースをコピーするバッチと同じなので、既存のexeは置き換わります。
+
+| バッチ | 成果物 |
+| --- | --- |
+|`demo/electron-vite.bat`|`demo/build/babylon_demo-win32-x64/babylon_demo.exe`|
+|`demo/nwjs-vite.bat`|`demo/build/out/babylon_demo.exe`|
+|`game/electron-vite.bat`|`game/build/babylon_game-win32-x64/babylon_game.exe`|
+|`game/nwjs-vite.bat`|`game/build/out/babylon_game.exe`|
+
+`npm run build -- --base=./`が先に走ります。`vite.config.js`はフォルダ直下の`*.html`をすべてエントリにするので、`dist`には全ページと`assets`以下のチャンクが入ります。exeが開くのは上の1ページです。`--base=./`は、生成するJSのURLを`./assets/...`にします。Electronのページは`app://localhost/13.html`（gameは`9.html`）、NW.jsのページは`chrome-extension://`のパッケージ直下です。相対URLは、そのHTMLから`assets`を読みます。
+
+`dist`は`build/tmp`へコピーします。Electronは`electron/index.js`、`preload.js`、`electron/package.json`（`main`は`index.js`）、`icon.ico`を足します。NW.jsは`nwjs/src/package.json`（`main`はdemoが`13.html`、gameが`9.html`）、`icon.ico`、`icon.png`を足します。ウィンドウと、Electronの`app://`、NW.jsの`nwbuild.version` `0.119.2`は、ソースをコピーするバッチと同じです。`merge-package.js`と`npm install`は使いません。`@babylonjs/lite`は`dist/assets`のチャンクに入るので、パッケージに`node_modules`は要りません。座標系は`vite.config.js`の`resolve.conditions`に従います。`babylon-lite-rh`を足していないときは左手系です。
+
+生成されたHTMLにはimport mapが残ることがあります。束ねたモジュールは`./assets/*.js`を相対importするので、mapが指す`node_modules/@babylonjs/lite/dist/index.js`は読みません。`<script src="api.js">`は`type="module"`がないため、Viteは中身を束ねず、タグを`api.js`のまま残します。ビルド時に「can't be bundled without type="module" attribute」と出ます。バッチはElectronなら`electron/api.js`、NW.jsなら`nwjs/src/api.js`を`build/tmp/api.js`へコピーします。
+
+`./model/`、`texture/`、gameの`mp3/`は実行時の`fetch`なので、Viteは`dist`へ入れません。demoは`cat`、`ground`、`mesh`、`swan`、`witch`と、`texture`の`kao.jpg`、`body.jpg`、`fire.jpg`、`mesh.png`です。gameは`model`、`mp3`、`texture`の全ファイルです。Electronは`build`で`electron-packager ./tmp`を実行します。バージョンは`45.5.0`、プラットフォームはwin32 x64、`--overwrite`です。packagerの既定ignoreに`\.o(bj)?$`があるため、OBJはパッケージから外れます。バッチはパッケージのあと、モデルを`resources\app\model`へコピーします。NW.jsは`build/out`を消してから`nwbuild --glob=false tmp`を実行します。モデルは`build/tmp/model`に入った状態で包まれます。

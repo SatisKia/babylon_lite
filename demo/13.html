@@ -4,6 +4,13 @@
 <meta charset="utf-8" />
 <title></title>
 <script src="api.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "@babylonjs/lite": "./node_modules/@babylonjs/lite/dist/index.js"
+  }
+}
+</script>
 <script type="module">
 import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createLineSystem, createPcfDirectionalShadowGenerator, createPcfSpotlightShadowGenerator, createPointLight, createQuatFromRotationMat4, createSceneContext, createSpotLight, createTransformNode, invertMat4, multiplyMat4, registerScene, registerSceneWithShadowSupport, setFog } from "@babylonjs/lite";
 import { applyDiffuse, applyDiffuseMapsFromUrls, applyKaBlendToDiffuse, applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";

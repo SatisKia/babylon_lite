@@ -3,6 +3,6 @@
     "start": ".\\node_modules\\.bin\\nw ."
   },
   "devDependencies": {
-    "nw": "^0.79.1-sdk"
+    "nw": "0.119.2-sdk"
   }
 }
