@@ -4,9 +4,9 @@
 
 公式の対応表は[Porting from Babylon.js to Babylon Lite](https://github.com/BabylonJS/Babylon-Lite/blob/master/docs/lite/03-porting-guide.md)です。この文書は次の3つで構成しています。
 
-1. **概要**。本リポジトリ固有の置き換えと、各HTMLおよびそこから読み込むJSの注意点です。
+1. **概要**。本リポジトリ固有の置き換えと、共有JSについての説明です。
 2. **実践**。同じ相対パスのHTMLとJSを、scene構築、camera、メッシュ、マテリアル、ライト、描画ループなどの単位で切り出し、上にBabylon.js、下にBabylon Liteを並べた比較です。
-3. **付録**。ElectronとNW.jsによるパッケージングについてです。Windowsのexeにする手順をまとめています。
+3. **付録**。ElectronとNW.jsによるパッケージングについての説明です。Windowsのexeにする手順をまとめています。
 
 # 概要
 
