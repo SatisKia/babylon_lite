@@ -149,12 +149,12 @@ npm start
 
 |Babylon.js|Babylon Lite|
 |---|---|
-|`new Vector3(x,y,z)`|`{x,y,z}`。ライト方向などは`[x,y,z]`|
-|`new Color3(r,g,b)` / `Color4`|`[r,g,b]`。クリア色は`{r,g,b,a}`|
-|`new Quaternion`|`{x,y,z,w}`。書き込みは`node.rotationQuaternion.set(q.x,q.y,q.z,q.w)`|
+|`camera.setTarget`|`camera.target.set(x,y,z)`|
 |`Matrix`（行優先）|長さ16の配列。合成は`multiplyRowMajor`|
 |`mesh.rotationQuaternion=q`|`mesh.rotationQuaternion.set(q.x,q.y,q.z,q.w)`。代入は不可|
-|`camera.setTarget`|`camera.target.set(x,y,z)`|
+|`new Color3(r,g,b)` / `Color4`|`[r,g,b]`。クリア色は`{r,g,b,a}`|
+|`new Quaternion`|`{x,y,z,w}`。書き込みは`node.rotationQuaternion.set(q.x,q.y,q.z,q.w)`|
+|`new Vector3(x,y,z)`|`{x,y,z}`。ライト方向などは`[x,y,z]`|
 |`scene.registerBeforeRender`と`engine.runRenderLoop`の二重更新|更新はフレームコールバック内、描画の前だけ|
 
 `myRunRenderLoop`は`requestAnimationFrame`、経過時間の蓄積、`resizeEngine`、任意の`renderFrame`です。コールバックが`false`を返すと、そのフレームの`renderFrame`は呼びません。ステレオ描画は自前で2回描くため、これを使います。`engine.maxFPS`はありません。
@@ -171,7 +171,7 @@ import { defineConfig, defaultClientConditions } from "vite";
 export default defineConfig({
   root,
   resolve: {
-    conditions: [ … defaultClientConditions, "babylon-lite-rh"],
+    conditions: [...defaultClientConditions, "babylon-lite-rh"],
   },
   server: { port: 5173 },
   build: { rollupOptions: { input } },
@@ -271,7 +271,7 @@ Babylon.js版の`common.js`が持っていたエンジン、カメラ、ルー�
 
 `createSpritePool`は`addBillboardSprite`をcommonの先頭でimportしています。これが無いと、スプライトを出すフレームで`ReferenceError`になり、そのフレームのカメラ更新まで進みません。`create`の第2引数`flipX`は生成時に`addBillboardSprite`へ渡します。セル番号、フォグ、`epsilon`はプールにありません。
 
-`scaling.setAll`はLiteのノードに無いので、等倍は`scaling.set(s,s,s)`です。
+`scaling.setAll`はLiteのノードに無いので、同等の処理は`scaling.set(s,s,s)`です。
 
 ### babylon_lite/demo/loadObjMtl.js
 
@@ -375,10 +375,10 @@ Babylon Liteに`Sound`は無いので、`BabylonLiteAudio`が`HTMLAudioElement`�
 
 |パス|内容|
 |---|---|
-|`demo/2.html`…`demo/18.html`（下の一覧）|デモ|
+|`demo/2.html`～`demo/18.html`（下の一覧）|デモ|
 |`demo/common.js`|エンジン、ループ、行列、入力、影、投影、スプライト|
 |`demo/loadObjMtl.js`|OBJ/MTL|
-|`game/2.html`…`game/9.html`、`game/9stereo.html`|ゲーム|
+|`game/2.html`～`game/9.html`、`game/9stereo.html`|ゲーム|
 |`game/common.js`|demoの`common.js`と、各ツリー内では同一|
 |`game/loadObjMtl.js`|demo版にゲーム用のマテリアル操作を足したもの|
 |`game/gameCommon.js`|自機、弾、敵、姿勢、当たり|
@@ -895,11 +895,12 @@ const material = createStandardMaterial();
 material.diffuseTexture = await loadTexture2D(engine, "texture/sample1.png", {
   invertY: false, mipMaps: false, minFilter: "linear", magFilter: "linear",
 });
+const whiteColor = [1.0, 1.0, 1.0];
 const blendT = 1.0 - DIFFUSE_BLEND;
 material.diffuseColor = [
-  diffuse[0] + (1.0 - diffuse[0]) * blendT,
-  diffuse[1] + (1.0 - diffuse[1]) * blendT,
-  diffuse[2] + (1.0 - diffuse[2]) * blendT,
+  diffuse[0] + (whiteColor[0] - diffuse[0]) * blendT,
+  diffuse[1] + (whiteColor[1] - diffuse[1]) * blendT,
+  diffuse[2] + (whiteColor[2] - diffuse[2]) * blendT,
 ];
 material.specularColor = [0.7 * SPECULAR_COLOR_COEF, 0.7 * SPECULAR_COLOR_COEF, 0.7 * SPECULAR_COLOR_COEF];
 material.specularPower = 50.0;
@@ -1296,7 +1297,7 @@ const sy = ((1.0 - ndc.y) * 0.5) * canvas2d.height;
 unprojectNdcToWorld(scene, ndc.x, ndc.y, ndc.z, wld);
 ```
 
-距離は`Vector3.Distance`と`Math.hypot`です。
+距離はBabylon.jsでは`Vector3.Distance`、Babylon Liteでは`Math.hypot`です。
 
 #### スクリーンショット
 
@@ -1476,10 +1477,10 @@ Babylon Lite
 ```javascript
 if (light?.lightType === "directional") {
   light.shadowGenerator = createPcfDirectionalShadowGenerator(engine, light, { mapSize: 2048, forceRefreshEveryFrame: true });
-  light.metadata = { … (light.metadata || {}), casters: new Set() };
+  light.metadata = { ...(light.metadata || {}), casters: new Set() };
 } else if (light?.lightType === "spot") {
   light.shadowGenerator = createPcfSpotlightShadowGenerator(engine, light, { mapSize: 2048, forceRefreshEveryFrame: true });
-  light.metadata = { … (light.metadata || {}), casters: new Set() };
+  light.metadata = { ...(light.metadata || {}), casters: new Set() };
 }
 addShadowCaster(light, mesh);
 mesh.receiveShadows = true;
@@ -2121,7 +2122,7 @@ Babylon Lite
 ```javascript
 light.position.set(0.0, 200.0, 0.0);
 light.shadowGenerator = createPcfDirectionalShadowGenerator(engine, light, { mapSize: SHADOW_MAP_SIZE, forceRefreshEveryFrame: true });
-light.metadata = { … (light.metadata || {}), casters: new Set() };
+light.metadata = { ...(light.metadata || {}), casters: new Set() };
 addShadowCaster(light, mesh);
 await registerSceneWithShadowSupport(scene);
 ```
@@ -2216,7 +2217,7 @@ export function addShadowCaster(light, node) {
   const set = light.metadata?.casters;
   if (node?.material) set.add(node);
   else for (const mesh of childMeshes(node)) set.add(mesh);
-  setShadowTaskCasterMeshes(light.shadowGenerator, [ … set]);
+  setShadowTaskCasterMeshes(light.shadowGenerator, [...set]);
 }
 ```
 
