@@ -2,11 +2,13 @@
 
 `babylon`リポジトリはBabylon.js 7.48.3（`@babylonjs/core`）版、`babylon_lite`リポジトリ（本リポジトリ）は同じデモとゲームを`@babylonjs/lite` 1.42.0のネイティブAPIで書き直した版です。互換レイヤ（`@babylonjs/lite-compat`）は使っていません。Babylon Liteが持たない機能は、見た目を近づける代替か、未接続のまま残しています。
 
-公式の対応表は[Porting from Babylon.js to Babylon Lite](https://github.com/BabylonJS/Babylon-Lite/blob/master/docs/lite/03-porting-guide.md)です。この文書は次の3つで構成しています。
+この文書は次の3つで構成しています。
 
 1. **概要**。本リポジトリ固有の置き換えと、共有JSについての説明です。
 2. **実践**。同じ相対パスのHTMLとJSを、scene構築、camera、メッシュ、マテリアル、ライト、描画ループなどの単位で切り出し、上にBabylon.js、下にBabylon Liteを並べた比較です。
 3. **付録**。ElectronとNW.jsによるパッケージングについての説明です。Windowsのexeにする手順をまとめています。
+
+公式の対応表は[Porting from Babylon.js to Babylon Lite](https://github.com/BabylonJS/Babylon-Lite/blob/master/docs/lite/03-porting-guide.md)です。
 
 # 概要
 
@@ -145,17 +147,29 @@ npm start
 
 2DのHUDはBabylon LiteのGUIではなく、重ねた`canvas2d`の2D contextのままです。
 
-クラスはありません。
+## 基本オブジェクト
+
+Babylon.jsで用意されている基本オブジェクトがBabylon Liteにはありません。
+
+|Babylon.js|Babylon Lite|
+|---|---|
+|`Matrix`（行優先）|長さ16の配列。合成は`multiplyRowMajor`|
+|`new Color3(r,g,b)` / `Color4`|`[r,g,b]`。クリア色は`{r,g,b,a}`|
+|`new Quaternion`|`{x,y,z,w}`|
+|`new Vector3(x,y,z)`|`{x,y,z}`。ライト方向などは`[x,y,z]`|
+
+## プロパティの書き込み
+
+メソッド呼び出しや代入で更新していた値は、Liteでは既存のオブジェクトへ`set`します。クォータニオンは代入できません。
 
 |Babylon.js|Babylon Lite|
 |---|---|
 |`camera.setTarget`|`camera.target.set(x,y,z)`|
-|`Matrix`（行優先）|長さ16の配列。合成は`multiplyRowMajor`|
-|`mesh.rotationQuaternion=q`|`mesh.rotationQuaternion.set(q.x,q.y,q.z,q.w)`。代入は不可|
-|`new Color3(r,g,b)` / `Color4`|`[r,g,b]`。クリア色は`{r,g,b,a}`|
-|`new Quaternion`|`{x,y,z,w}`。書き込みは`node.rotationQuaternion.set(q.x,q.y,q.z,q.w)`|
-|`new Vector3(x,y,z)`|`{x,y,z}`。ライト方向などは`[x,y,z]`|
-|`scene.registerBeforeRender`と`engine.runRenderLoop`の二重更新|更新はフレームコールバック内、描画の前だけ|
+|`mesh.rotationQuaternion=q`|`mesh.rotationQuaternion.set(q.x,q.y,q.z,q.w)`|
+
+## 描画ループ
+
+`scene.registerBeforeRender`と`engine.runRenderLoop`の二重更新はしません。更新はフレームコールバック内、描画の前だけです。
 
 `myRunRenderLoop`は`requestAnimationFrame`、経過時間の蓄積、`resizeEngine`、任意の`renderFrame`です。コールバックが`false`を返すと、そのフレームの`renderFrame`は呼びません。ステレオ描画は自前で2回描くため、これを使います。`engine.maxFPS`はありません。
 

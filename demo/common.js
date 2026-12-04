@@ -34,7 +34,7 @@ export function rotationZ(angle) {
   return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 }
 
-// Babylon.jsのMatrix.multiply(a.multiply(b))。先にb、次にaを適用する
+// Babylon.jsのMatrix.multiply。a.multiply(b)と同等の計算をおこなう。先にb、次にaを適用する
 export function multiplyRowMajor(a, b) {
   const r = new Array(16);
   for (let i = 0; i < 4; i++) {
