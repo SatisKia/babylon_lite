@@ -149,7 +149,7 @@ export function flipWinding(indices) {
   return indices;
 }
 
-// Color3、または[r, g, b]を[r, g, b]にする
+// {r,g,b}または[r,g,b]を[r,g,b]に統一する
 export function asRgb(color, fallback = [1.0, 1.0, 1.0]) {
   if (!color) return fallback.slice();
   if (Array.isArray(color)) return [color[0], color[1], color[2]];

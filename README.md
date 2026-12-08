@@ -81,7 +81,6 @@ Babylon Lite版の実行にはWebGPU対応ブラウザが必要です。WebGLへ
 HTMLを置くフォルダで次のように実行します。
 
 ```powershell
-cd demo
 npm init -y
 npm install -D vite@^6.4.1
 npm install @babylonjs/lite@1.42.0
@@ -271,7 +270,7 @@ Babylon.js版の`common.js`が持っていたエンジン、カメラ、ルー�
 |`lengthSquared` / `normalize3`/`cross`|ベクトル演算|
 |`computeNormals`|公開APIに無いのでローカル実装。`vn`の無いOBJと頂点カラーの四角で使う|
 |`flipWinding`|インデックスの偶奇を入れ替える。右手系の四角とdemo/5で使う|
-|`asRgb`|配列または`{r,g,b}`を`[r,g,b]`にする|
+|`asRgb`|配列`[r,g,b]`またはオブジェクト`{r,g,b}`を配列`[r,g,b]`にする|
 |`childMeshes`|`getChildMeshes`が無いノード向けの走査|
 |`bindNode`|`getClassName`、`getChildMeshes`、`setParent`、`setEnabled`、`computeWorldMatrix`、`clone`、`dispose`を足す。`clone`は`cloneTransformNode`のあと`addToScene`する。追加引数は無視する|
 |`myRunRenderLoop`|固定FPS。`false`を返すと`renderFrame`を呼ばない|
