@@ -116,7 +116,7 @@ const hitProjEdge = { x: 0.0, y: 0.0, z: 0.0 };
     for (const { cam, offsetX } of hitViews) {
       // 1点目
       projectWorldToNdcForEye(cam, wx, wy, wz, hitProjNdc); // 同じカメラで投影
-      if (hitProjNdc.z < -1.0 || hitProjNdc.z > 1.0) continue;
+      if (hitProjNdc.z < 0.0 || hitProjNdc.z > 1.0) continue;
 
       // 2点目
       const wm = cam.worldMatrix;
@@ -129,7 +129,7 @@ const hitProjEdge = { x: 0.0, y: 0.0, z: 0.0 };
       const wy2 = wy + (ry / rlen) * radiusWorld;
       const wz2 = wz + (rz / rlen) * radiusWorld;
       projectWorldToNdcForEye(cam, wx2, wy2, wz2, hitProjEdge); // 同じカメラで投影
-      if (hitProjEdge.z < -1.0 || hitProjEdge.z > 1.0) continue;
+      if (hitProjEdge.z < 0.0 || hitProjEdge.z > 1.0) continue;
 
       const px = (hitProjNdc.x * 0.5 + 0.5) * width + offsetX;
       const py = (-hitProjNdc.y * 0.5 + 0.5) * canvas2d.height;
@@ -609,7 +609,7 @@ const hitProjEdge = { x: 0.0, y: 0.0, z: 0.0 };
       for (let i = 0; i < enemies.length; i++) {
         const tmp = enemies[i].enemy;
         projectWorldToNdcForEye(cam, tmp.x(), tmp.y(), tmp.z(), enemyHudProj);
-        if (enemyHudProj.z < -1.0 || enemyHudProj.z > 1.0) continue;
+        if (enemyHudProj.z < 0.0 || enemyHudProj.z > 1.0) continue;
         const px = (enemyHudProj.x * 0.5 + 0.5) * width + offsetX;
         const py = (-enemyHudProj.y * 0.5 + 0.5) * canvas2d.height;
         const dx = tmp.x() - jiki.x();
@@ -633,7 +633,8 @@ const hitProjEdge = { x: 0.0, y: 0.0, z: 0.0 };
     }
 
     renderStereo(engine, scene, camL, camR, delta);
-    return false;
+
+    return false; // renderStereo内で自前描画しているのでfalseを返す
   });
 })();
 </script>

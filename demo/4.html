@@ -5,7 +5,7 @@
 <title></title>
 <script type="module">
 import { addToScene, createEngine, createFreeCamera, createPbrMaterial, createPlane, createQuatFromRotationMat4, createSceneContext, enableMaterialUvTransform, getMeshGeometry, loadTexture2D, markMaterialUboDirty, registerScene, setPbrGammaAlbedo, setPbrUnlit, updateMeshGeometry } from "@babylonjs/lite";
-import { myRunRenderLoop, useRightHandedSystem, flipWinding, multiplyRowMajor, rotationX, rotationY, rotationZ, toRadians } from "./common.js";
+import { myRunRenderLoopMeasured, useRightHandedSystem, flipWinding, multiplyRowMajor, rotationX, rotationY, rotationZ, toRadians } from "./common.js";
 
 const FRAME_PER_SECOND = 30/*フレーム*/;
 
@@ -69,7 +69,7 @@ const canvas2d = document.getElementById("fuga_canvas");
   let scroll = 0.0;
 
   await registerScene(scene);
-  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+  myRunRenderLoopMeasured(engine, FRAME_PER_SECOND, () => {
     scroll -= 0.01;
     texture.uOffset = scroll;
     texture.vOffset = -scroll;
@@ -81,6 +81,8 @@ const canvas2d = document.getElementById("fuga_canvas");
     context.font = "24px 'MS Gothic', sans-serif";
     context.fillStyle = "rgb(255, 0, 255)";
     context.fillText("fps " + engine.getFps().toFixed(1), 0, 24);
+
+    return true;
   });
 })();
 </script>

@@ -317,7 +317,8 @@ const canvas2d = document.getElementById("fuga_canvas");
     context.fillText("lightX " + lightX.toFixed(1), 0, 72);
     context.fillText("lightY " + lightY.toFixed(1), 0, 96);
     context.fillText("lightZ " + lightZ.toFixed(1), 0, 120);
-    return false;
+
+    return false; // renderStereo内で自前描画しているのでfalseを返す
   });
 
   let mouseDown = false;

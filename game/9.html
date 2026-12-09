@@ -248,7 +248,7 @@ const hitUnproj = { x: 0.0, y: 0.0, z: 0.0 };
   function drawHit(context, wx, wy, wz, radiusWorld) {
     if (!drawHitFlag) return;
     projectWorldToNdc(scene, wx, wy, wz, hitProjNdc);
-    if (hitProjNdc.z < -1.0 || hitProjNdc.z > 1.0) return;
+    if (hitProjNdc.z < 0.0 || hitProjNdc.z > 1.0) return;
     const ndcX = hitProjNdc.x;
     const ndcY = hitProjNdc.y;
     const ndcZ = hitProjNdc.z;
@@ -567,7 +567,7 @@ if (detectRuntime() === "browser") {
         requestIncStep = true;
       }
 
-      return;
+      return true;
     }
 
     if (useSound) {
@@ -798,7 +798,7 @@ if (detectRuntime() === "browser") {
       for (let i = 0; i < enemies.length; i++) {
         const tmp = enemies[i].enemy;
         projectWorldToNdc(scene, tmp.x(), tmp.y(), tmp.z(), enemyHudProj);
-        if (enemyHudProj.z < -1.0 || enemyHudProj.z > 1.0) continue;
+        if (enemyHudProj.z < 0.0 || enemyHudProj.z > 1.0) continue;
         const px = (enemyHudProj.x * 0.5 + 0.5) * canvas2d.width;
         const py = (-enemyHudProj.y * 0.5 + 0.5) * canvas2d.height;
         const dx = tmp.x() - jiki.x();
@@ -848,6 +848,8 @@ if (detectRuntime() === "browser") {
         a = null;
       });
     }
+
+    return true;
   });
 })();
 </script>

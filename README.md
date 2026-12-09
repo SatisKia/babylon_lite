@@ -5,7 +5,7 @@
 この文書は次の3つで構成しています。
 
 1. **概要**。本リポジトリ固有の置き換えと、共有JSについての説明です。
-2. **実践**。同じ相対パスのHTMLとJSを、scene構築、camera、メッシュ、マテリアル、ライト、描画ループなどの単位で切り出し、上にBabylon.js、下にBabylon Liteを並べた比較です。
+2. **実践**。同じ相対パスのHTMLとJSを、scene構築、camera、メッシュ、マテリアル、ライト、レンダーループなどの単位で切り出し、上にBabylon.js、下にBabylon Liteを並べた比較です。
 3. **付録**。ElectronとNW.jsによるパッケージングについての説明です。Windowsのexeにする手順をまとめています。
 
 公式の対応表は[Porting from Babylon.js to Babylon Lite](https://github.com/BabylonJS/Babylon-Lite/blob/master/docs/lite/03-porting-guide.md)です。
@@ -142,7 +142,7 @@ npm start
 2. `createSceneContext(engine)`
 3. メッシュ・ライト・カメラを作り、`addToScene`する
 4. `await registerScene(scene)`（影があるときは`registerSceneWithShadowSupport(scene)`）
-5. `myRunRenderLoop`で固定FPSの更新と描画
+5. `myRunRenderLoop`で固定FPSの更新と描画。固定FPSでないときは`myRunRenderLoopMeasured`
 
 2DのHUDはBabylon LiteのGUIではなく、重ねた`canvas2d`の2D contextのままです。
 
@@ -165,12 +165,6 @@ Babylon.jsで用意されている基本オブジェクトがBabylon Liteには�
 |---|---|
 |`camera.setTarget`|`camera.target.set(x,y,z)`|
 |`mesh.rotationQuaternion=q`|`mesh.rotationQuaternion.set(q.x,q.y,q.z,q.w)`|
-
-## 描画ループ
-
-`scene.registerBeforeRender`と`engine.runRenderLoop`の二重更新はしません。更新はフレームコールバック内、描画の前だけです。
-
-`myRunRenderLoop`は`requestAnimationFrame`、経過時間の蓄積、`resizeEngine`、任意の`renderFrame`です。コールバックが`false`を返すと、そのフレームの`renderFrame`は呼びません。ステレオ描画は自前で2回描くため、これを使います。`engine.maxFPS`はありません。
 
 ## 座標系と行列
 
@@ -273,7 +267,8 @@ Babylon.js版の`common.js`が持っていたエンジン、カメラ、ルー�
 |`asRgb`|配列`[r,g,b]`またはオブジェクト`{r,g,b}`を配列`[r,g,b]`にする|
 |`childMeshes`|`getChildMeshes`が無いノード向けの走査|
 |`bindNode`|`getClassName`、`getChildMeshes`、`setParent`、`setEnabled`、`computeWorldMatrix`、`clone`、`dispose`を足す。`clone`は`cloneTransformNode`のあと`addToScene`する。追加引数は無視する|
-|`myRunRenderLoop`|固定FPS。`false`を返すと`renderFrame`を呼ばない|
+|`myRunRenderLoop`|固定FPS。間隔は開始時に決まる。`false`を返すと`renderFrame`を呼ばない|
+|`myRunRenderLoopMeasured`|Babylon.jsの`engine.maxFPS`相当。目標は毎フレーム読み、経過が間隔に達したときだけ更新する。渡す時間は溜めた値で、最大は目標の3フレーム分。`engine.getFps`を後付けする|
 |`addShadowCaster` / `removeShadowCaster`|メッシュだけをセットへ入れ、`setShadowTaskCasterMeshes`する|
 |`bindKeyboard`|`event.code`の`Set`|
 |`bindPointer`|`pointerdown` / `up` / `move`|
@@ -522,49 +517,13 @@ mesh.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
 
 ピボットの`rotZ.multiply(rotY.multiply(rotX))`（`demo/12.html`以降）は`multiplyRowMajor(rotationZ(rotZ),multiplyRowMajor(rotationY(rotY),rotationX(rotX)))`です。自機の姿勢はこれとは別で、`gameCommon.js`の`quaternionJikiPose`です。
 
-### 描画ループ
+## demo
 
-Babylon.jsは`engine.maxFPS`と`scene.render()`です。Liteの`myRunRenderLoop`は`requestAnimationFrame`で経過時間を溜め、`resizeEngine`のあとコールバックを呼び、戻り値が`false`でなければ`renderFrame`します。コールバックの中に`scene.render()`は書きません。ステレオは自前で2回描くので`false`を返します。
-
-Babylon.js（`babylon/demo/common.js`と`babylon/demo/2.html`）
-
-```javascript
-export function myRunRenderLoop(engine, framePerSecond, frameFunc) {
-  const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
-  engine.maxFPS = getFps();
-  engine.runRenderLoop(() => {
-    engine.maxFPS = getFps();
-    frameFunc();
-  });
-}
-
-myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
-  scene.render();
-  // 2D canvas
-});
-```
-
-Babylon Lite（`babylon_lite/demo/common.js`の骨子と`babylon_lite/demo/2.html`）
-
-```javascript
-export function myRunRenderLoop(engine, framePerSecond, frameFunc) {
-  const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
-  // 経過時間を step = 1000/fps まで溜める
-  resizeEngine(engine);
-  const skip = frameFunc(delta);
-  if (skip !== false) renderFrame(engine, delta);
-}
-
-myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
-  // 2D canvas。scene.render は呼ばない
-});
-```
-
-`demo/2.html`だけ、画像処理を切っています。Babylon.jsは`scene.imageProcessingConfiguration.isEnabled=false`、Liteは`scene.imageProcessing.toneMappingEnabled=false`です。
+各HTMLは番号順です。エンジン、シーン、カメラ、姿勢は上の共通節です。
 
 ### 頂点カラーの四角（demo/2.html）
 
-頂点カラーの四角形です。`createMeshFromData`に`Float32Array`の位置・法線・色と`Uint32Array`のインデックスを渡します。頂点カラーは`enableStandardVertexColors()`を`registerScene`より前に呼び、右手系のときだけ`flipWinding`します。`disableLighting`の最終色はemissive側に乗るので、emissiveを白にしています。エンジン、シーン、カメラ、姿勢、ループは上の共通節です。
+頂点カラーの四角形です。`createMeshFromData`に`Float32Array`の位置・法線・色と`Uint32Array`のインデックスを渡します。頂点カラーは`enableStandardVertexColors()`を`registerScene`より前に呼び、右手系のときだけ`flipWinding`します。`disableLighting`の最終色はemissive側に乗るので、emissiveを白にしています。エンジン、シーン、カメラ、姿勢は上の共通節です。ループは「レンダーループ」節です。`demo/2.html`だけ、画像処理を切っています。Babylon.jsは`scene.imageProcessingConfiguration.isEnabled=false`、Liteは`scene.imageProcessing.toneMappingEnabled=false`です。
 
 #### メッシュ
 
@@ -765,7 +724,7 @@ texture.vOffset = -scroll;
 markMaterialUboDirty(material);
 ```
 
-`anisotropicFilteringLevel=1`に相当する指定はLite側にありません。FPS表示の`engine.getFps()`は、Liteでは`myRunRenderLoop`が`engine.getFps`を後付けしています。
+`anisotropicFilteringLevel=1`に相当する指定はLite側にありません。FPS表示の`engine.getFps()`は、`myRunRenderLoopMeasured`が`engine.getFps`を後付けしています。`demo/4.html`のループはこちらです。
 
 ### 手組みの立方体（demo/5.html）
 
@@ -1385,7 +1344,39 @@ const quat = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix 
 scenePivot.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
 ```
 
-ポインタは`onPointerObservable`と`bindPointer`です。FPSは`image_loaded`なら30、未ロードなら10で、`myRunRenderLoop`の第2引数に関数を渡す形は両版とも同じです。
+ポインタのドラッグで`rotateX`と`rotateY`を変えます。Babylon.jsは`scene.onPointerObservable`の`POINTERDOWN` / `POINTERUP` / `POINTERMOVE`です。Liteの`demo/12.html`にこの名前は無く、`bindPointer`がcanvasの`pointerdown` / `pointerup` / `pointermove`へ割り当てます。
+
+Babylon.js
+
+```javascript
+scene.onPointerObservable.add((pointerInfo) => {
+  if (pointerInfo.type === PointerEventTypes.POINTERDOWN) { /* mouseDownと座標 */ }
+  else if (pointerInfo.type === PointerEventTypes.POINTERUP) { /* mouseDown = false */ }
+  else if (pointerInfo.type === PointerEventTypes.POINTERMOVE) { /* 押下中ならrotateXとrotateY */ }
+});
+```
+
+Babylon Lite（`babylon_lite/demo/12.html`）
+
+```javascript
+bindPointer(canvas3d, {
+  down(e) {
+    mouseDown = true;
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  },
+  up() {
+    mouseDown = false;
+  },
+  move(e) {
+    if (!mouseDown) return;
+    rotateX += (e.clientY - mouseY) / 2.0;
+    rotateY += (e.clientX - mouseX) / 2.0;
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  },
+});
+```
 
 ### フォグ、ライト、影、ワイヤーフレーム（demo/13.html）
 
@@ -1716,6 +1707,10 @@ const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 2
 
 スプライトの生成は`pool.create(1.0,useRightHandedSystem)`と`position.set`です。
 
+### demo/16stereo.html
+
+demo/16のステレオ版です。視差の作り方はdemo/15stereoと同じです。スプライトのフォグはdemo/16と同じく掛かりません。対比のコードはこの節には入れていません。
+
 ### demo/16model.html
 
 Babylon.jsに同名が無いので、コードの対比はありません。demo/16のスプライトを、同じ間隔の球に替えた版です。`useObjMtl`がfalseなら`createSphere`（直径1）、trueなら`loadObjMtl`の`sphere.obj`です。OBJの半径は100なので、スケールは`1/200`です。2個目以降は`clone`です。球にはシーンフォグが掛かります。
@@ -1723,10 +1718,6 @@ Babylon.jsに同名が無いので、コードの対比はありません。demo
 ### demo/16model_stereo.html
 
 Babylon.jsに同名が無いので、コードの対比はありません。demo/16modelを左右のビューポートで描きます。視差の作り方はdemo/16stereoと同じです。球にはシーンフォグが掛かります。フレームコールバックは`false`を返し、`renderStereo`以外の描画を足しません。
-
-### demo/16stereo.html
-
-demo/16のステレオ版です。視差の作り方はdemo/15stereoと同じです。スプライトのフォグはdemo/16と同じく掛かりません。対比のコードはこの節には入れていません。
 
 ### ビルボード平面（demo/17.html、被写界深度は未接続）
 
@@ -2190,7 +2181,65 @@ game/9のステレオ版です。左右ビューポートと`renderStereo`はdem
 
 #### レンダーループ
 
-上の「描画ループ」に全文の骨子があります。加えてLiteは`engine.getFps`、`getRenderWidth`、`getRenderHeight`をcanvasサイズで後付けします。
+`scene.registerBeforeRender`と`engine.runRenderLoop`の二重更新はしません。更新はフレームコールバック内、描画の前だけです。プロパティとしての`engine.maxFPS`はありません。
+
+Babylon.jsは`engine.maxFPS`と`scene.render()`です。Liteの`myRunRenderLoop`は`requestAnimationFrame`で`1000/fps`msを待ち、`resizeEngine`のあとコールバックを呼び、戻り値が`false`でなければ`renderFrame`します。コールバックと`renderFrame`には毎回`1000/fps`msを渡します。第2引数のFPSは開始時に一度だけ読みます。コールバックの中に`scene.render()`は書きません。ステレオは自前で2回描くので`false`を返します。
+
+Babylon.jsの`engine.maxFPS`に相当するのは`myRunRenderLoopMeasured`です。目標FPSは毎フレーム読み、経過が目標間隔に達したときだけ更新します。コールバックへ渡す経過時間は溜めた値で、最大は目標の3フレーム分です。`engine.getFps`、`getRenderWidth`、`getRenderHeight`を後付けします。`demo/4.html`が`engine.getFps()`の表示に使います。
+
+Babylon.js（`babylon/demo/common.js`と`babylon/demo/2.html`）
+
+```javascript
+export function myRunRenderLoop(engine, framePerSecond, frameFunc) {
+  const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
+  engine.maxFPS = getFps();
+  engine.runRenderLoop(() => {
+    engine.maxFPS = getFps();
+    frameFunc();
+  });
+}
+
+myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+  scene.render();
+  // 2D canvas
+});
+```
+
+Babylon Lite（`babylon_lite/demo/common.js`の骨子と`babylon_lite/demo/2.html`）
+
+```javascript
+export function myRunRenderLoop(engine, framePerSecond, frameFunc) {
+  const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
+  const step = 1000 / Math.max(1, getFps());
+  // 前回の描画からstep未満ならreturn
+  resizeEngine(engine);
+  const skip = frameFunc(step);
+  if (skip !== false) renderFrame(engine, step);
+}
+
+myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+  // 2D canvas。scene.renderは呼ばない
+  return true;
+});
+```
+
+Babylon Liteの計測あり版（`babylon_lite/demo/common.js`の`myRunRenderLoopMeasured`と`babylon_lite/demo/4.html`）
+
+```javascript
+export function myRunRenderLoopMeasured(engine, framePerSecond, frameFunc) {
+  const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
+  engine.getFps = getDisplayedFps;
+  // 経過をstepまで溜める。deltaは最大step*3
+  resizeEngine(engine);
+  const skip = frameFunc(delta);
+  if (skip !== false) renderFrame(engine, delta);
+}
+
+myRunRenderLoopMeasured(engine, FRAME_PER_SECOND, () => {
+  // 2D canvas。engine.getFps()で表示FPSを読む
+  return true;
+});
+```
 
 #### 行列とベクトル
 

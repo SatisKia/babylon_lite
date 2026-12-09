@@ -213,14 +213,30 @@ export function bindNode(scene, node) {
   return node;
 }
 
+// Babylon.jsのEngine.runRenderLoop。描画はscene.renderの代わりにrenderFrame
+export function myRunRenderLoop(engine, framePerSecond, frameFunc) {
+  const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
+  const step = 1000 / Math.max(1, getFps());
+  let last = 0;
+  const loop = (now) => {
+    requestAnimationFrame(loop);
+    if (last !== 0 && now - last < step) return;
+    last = now;
+    resizeEngine(engine);
+    const skip = frameFunc(step);
+    if (skip !== false) renderFrame(engine, step);
+  };
+  requestAnimationFrame(loop);
+}
+
 // Babylon.jsのEngine.getFps
 let displayedFps = 0;
 export function getDisplayedFps() {
   return displayedFps;
 }
 
-// Babylon.jsのEngine.runRenderLoopとengine.maxFPS。描画はscene.renderの代わりにrenderFrame
-export function myRunRenderLoop(engine, framePerSecond, frameFunc) {
+// Babylon.jsのengine.maxFPS相当。目標FPSは毎フレーム読み、経過が目標間隔に達したときだけ更新する。渡す時間は溜めた値で、最大は目標の3フレーム分
+export function myRunRenderLoopMeasured(engine, framePerSecond, frameFunc) {
   const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
   engine.getFps = getDisplayedFps;
   const canvas = engine.canvas;
@@ -351,7 +367,7 @@ export function renderStereo(engine, scene, left, right, delta) {
   task.config.clr = false;
   task.config.depthClear = true;
   scene.camera = right;
-  renderFrame(engine, delta);
+  renderFrame(engine, 0);
   task.config.cam = null;
   task.config.clr = true;
 }

@@ -107,7 +107,8 @@ const up = { x: 0.0, y: 1.0, z: 0.0 };
     context.clearRect(0, 0, canvas2d.width, canvas2d.height);
 
     renderStereo(engine, scene, camL, camR, delta);
-    return false;
+
+    return false; // renderStereo内で自前描画しているのでfalseを返す
   });
 })();
 </script>
