@@ -372,7 +372,7 @@ export function renderStereo(engine, scene, left, right, delta) {
   task.config.clr = true;
 }
 
-// SpriteManager。createはnew Sprite、第2引数flipXはSprite.invertU
+// SpriteManager相当。createメソッドはnew Sprite相当で、第2引数flipXはSprite.invertU相当
 export async function createSpritePool(engine, scene, url, capacity, cellWidth, cellHeight) {
   const atlas = await loadSpriteAtlas(engine, url, {
     gridSize: [cellWidth, cellHeight],

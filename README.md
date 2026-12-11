@@ -153,7 +153,7 @@ Babylon.jsで用意されている基本オブジェクトがBabylon Liteには�
 |Babylon.js|Babylon Lite|
 |---|---|
 |`Matrix`（行優先）|長さ16の配列。合成は`multiplyRowMajor`|
-|`new Color3(r,g,b)` / `Color4`|`[r,g,b]`。クリア色は`{r,g,b,a}`|
+|`new Color3(r,g,b)` / `new Color4(r,g,b,a)`|`[r,g,b]` / `{r,g,b,a}`|
 |`new Quaternion`|`{x,y,z,w}`|
 |`new Vector3(x,y,z)`|`{x,y,z}`。ライト方向などは`[x,y,z]`|
 
@@ -341,7 +341,7 @@ Babylon.js版のゲームロジックです。描画APIへの依存は姿勢・�
 
 `JikiJet`と`Baku`はプールの`create`しか使いません。セル番号は変えられません。
 
-game/8とgame/9の2Dオーバーレイは、投影のzを`z<-1||z>1`で棄却しています。`projectWorldToNdc`のzは0から1（後ろは2）なので、後ろ側は`z>1`で落ちます。3Dラベル側の棄却は`enemyHud3D.js`が0から1で行います。
+game/8とgame/9の2Dオーバーレイは、投影のzを`z<0||z>1`で棄却しています。`projectWorldToNdc`のzは0から1（後ろは2）なので、後ろ側は`z>1`で落ちます。3Dラベル側の棄却は`enemyHud3D.js`が0から1で行います。
 
 ### babylon_lite/game/babylonLiteGamepad.js
 
@@ -2089,20 +2089,29 @@ applyEmissive(shotModel, { r: 1.0, g: 1.0, b: 0.0 });
 
 ### 敵、敵弾、当たり、2Dの距離（game/8.html）
 
-敵、敵弾、爆発、当たり判定です。距離表示は2D canvasで、投影は`gameCommon.js`の`projectWorldToNdc`です。zの棄却はBabylon.js版と同じ`z<-1||z>1`のままです。3Dの折れ線とラベルは`enemyHud3D.js`で、game/9だけが読みます。
+敵、敵弾、爆発、当たり判定です。距離表示は2D canvasで、投影は`gameCommon.js`の`projectWorldToNdc`です。zの棄却はBabylon.js版が`z<-1||z>1`に対してLite版では`z<0||z>1`です。3Dの折れ線とラベルは`enemyHud3D.js`で、game/9だけが読みます。
 
-投影の呼び出しとzの棄却は、両版で同じ文です。
+投影の呼び出しは両版とも同じです。棄却条件だけzの範囲に合わせて違います。Lite版の`game/8.html`と`game/9.html`は同じ条件です。
+
+Babylon.js
 
 ```javascript
 projectWorldToNdc(scene, wx, wy, wz, hitProjNdc);
 if (hitProjNdc.z < -1.0 || hitProjNdc.z > 1.0) return;
 ```
 
-Babylon.jsの`Vector3.Project`をNDCに戻したzは、およそ-1から1です。Liteの`projectWorldToNdc`（`common.js`）のzは0から1で、カメラの後ろは2です。後ろ側は`z>1`で落ちます。手前側の`z<-1`はLiteでは実質どおりません。3Dラベル側の棄却は`enemyHud3D.js`が0から1で行います。
+Babylon Lite
+
+```javascript
+projectWorldToNdc(scene, wx, wy, wz, hitProjNdc);
+if (hitProjNdc.z < 0.0 || hitProjNdc.z > 1.0) return;
+```
+
+Babylon.jsの`Vector3.Project`をNDCに戻したzは、およそ-1から1です。Liteの`projectWorldToNdc`（`common.js`）のzは0から1で、カメラの後ろは2です。後ろ側は`z>1`で落ちます。3Dラベル側の棄却は`enemyHud3D.js`が0から1で行います。
 
 ### 影、パッド、音声、スクリーンショット（game/9.html）
 
-影、ゲームパッド、スクリーンショットを足した一式です。影は平行光のPCFで、Babylon.js版の`darkness`はジェネレータへ渡せず、コメントだけ残しています。キャスターはメッシュだけです。ゲームパッドは`babylonLiteGamepad.js`が`readGamepad`（標準マッピング）を読み、押下は`isButtonPressed`（`buttonValue(buttonIndex)>0`）です。音声は`babylonLiteAudio.js`の`BabylonLiteAudio`で、中の`_audio`が`HTMLAudioElement`です。BGMはループ、SEは再生中なら止めてから鳴らします。最初のキーまたはポインタ操作で再生を許可します。スクリーンショットは3Dと2Dを合成します。フォグと画像処理はgame/4と同じです。追従カメラもgame/5以降と同じです。
+影、ゲームパッド、スクリーンショットを足した一式です。2Dの距離表示はgame/8と同じ投影とzの棄却（Lite版は`z<0||z>1`）です。影は平行光のPCFで、Babylon.js版の`darkness`はジェネレータへ渡せず、コメントだけ残しています。キャスターはメッシュだけです。ゲームパッドは`babylonLiteGamepad.js`が`readGamepad`（標準マッピング）を読み、押下は`isButtonPressed`（`buttonValue(buttonIndex)>0`）です。音声は`babylonLiteAudio.js`の`BabylonLiteAudio`で、中の`_audio`が`HTMLAudioElement`です。BGMはループ、SEは再生中なら止めてから鳴らします。最初のキーまたはポインタ操作で再生を許可します。スクリーンショットは3Dと2Dを合成します。フォグと画像処理はgame/4と同じです。追従カメラもgame/5以降と同じです。
 
 #### 影
 
@@ -2334,7 +2343,7 @@ export function renderStereo(engine, scene, left, right, delta) {
   task.config.clr = false;
   task.config.depthClear = true;
   scene.camera = right;
-  renderFrame(engine, delta);
+  renderFrame(engine, 0);
 }
 ```
 
@@ -2653,7 +2662,7 @@ updateLineSystem(scene.surface.engine, hud.line, { lines: [[{ x: ex, y: ey, z: e
 updateDynamicTexture(scene.surface.engine, hud.labelTexture, hud.canvas);
 ```
 
-zの棄却がgame/8の2D側（`-1`から`1`のまま）と違います。ラベル文字列の作り方（距離を100倍して整数化し、下2桁を小数にする）は同じです。
+Lite版では3Dラベルもgame/8の2Dオーバーレイと同じく`z<0||z>1`です。Babylon.js版の3Dラベルだけ`z<-1||z>1`です。ラベル文字列の作り方（距離を100倍して整数化し、下2桁を小数にする）は同じです。
 
 #### 破棄
 
