@@ -441,6 +441,8 @@ import { createEngine, createSceneContext, createFreeCamera, addToScene } from "
 Babylon.js（`babylon/demo/2.html`）
 
 ```javascript
+import { Color4, Engine, Scene } from "@babylonjs/core";
+
 const engine = new Engine(canvas3d, true);
 engine.setHardwareScalingLevel(1 / window.devicePixelRatio);
 
@@ -452,6 +454,8 @@ scene.clearColor = new Color4(0.0, 0.0, 1.0, 1.0);
 Babylon Lite（`babylon_lite/demo/2.html`）
 
 ```javascript
+import { createEngine, createSceneContext } from "@babylonjs/lite";
+
 const engine = await createEngine(canvas3d);
 
 const scene = createSceneContext(engine);
@@ -467,6 +471,8 @@ scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
 Babylon.js（`babylon/demo/2.html`）
 
 ```javascript
+import { UniversalCamera, Vector3 } from "@babylonjs/core";
+
 const camera = new UniversalCamera("cam", new Vector3(0.0, 0.0, 0.0), scene);
 camera.minZ = 0.1;
 camera.maxZ = 100.0;
@@ -477,6 +483,8 @@ camera.setTarget(new Vector3(0.0, 0.0, useRightHandedSystem ? -1.0 : 1.0));
 Babylon Lite（`babylon_lite/demo/2.html`）
 
 ```javascript
+import { addToScene, createFreeCamera } from "@babylonjs/lite";
+
 const camera = createFreeCamera({ x: 0.0, y: 0.0, z: 0.0 }, { x: 0.0, y: 0.0, z: useRightHandedSystem ? -1.0 : 1.0 });
 camera.name = "cam";
 camera.nearPlane = 0.1;
@@ -496,6 +504,8 @@ Babylon.jsの`Matrix.multiply`は「先に右側」です。`rotX.multiply(rotY.
 Babylon.js（`babylon/demo/2.html`）
 
 ```javascript
+import { Matrix, Quaternion, Tools } from "@babylonjs/core";
+
 const rotS = useRightHandedSystem ? 1.0 : -1.0;
 const rotX = Matrix.RotationX(rotS * Tools.ToRadians(45.0));
 const rotY = Matrix.RotationY(rotS * Tools.ToRadians(30.0));
@@ -506,6 +516,8 @@ mesh.rotationQuaternion = Quaternion.FromRotationMatrix(rotX.multiply(rotY.multi
 Babylon Lite（`babylon_lite/demo/2.html`）
 
 ```javascript
+import { createQuatFromRotationMat4 } from "@babylonjs/lite";
+
 const rotS = useRightHandedSystem ? 1.0 : -1.0;
 const rotX = rotS * toRadians(45.0);
 const rotY = rotS * toRadians(30.0);
@@ -530,6 +542,8 @@ mesh.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
 Babylon.js
 
 ```javascript
+import { Mesh, VertexBuffer, VertexData } from "@babylonjs/core";
+
 const mesh = new Mesh("quad", scene);
 const vd = new VertexData();
 vd.positions = [ -1.0, -1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 1.0, 0.0, 1.0, 1.0, 0.0 ];
@@ -550,6 +564,8 @@ if (useRightHandedSystem) mesh.flipFaces(false);
 Babylon Lite
 
 ```javascript
+import { addToScene, createMeshFromData, enableStandardVertexColors, registerScene } from "@babylonjs/lite";
+
 enableStandardVertexColors(); // registerScene より前
 const positions = new Float32Array([ -1.0, -1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 1.0, 0.0, 1.0, 1.0, 0.0 ]);
 const indices = new Uint32Array([0, 1, 2, 1, 3, 2]);
@@ -572,6 +588,8 @@ addToScene(scene, mesh);
 Babylon.js
 
 ```javascript
+import { Color3, StandardMaterial } from "@babylonjs/core";
+
 const material = new StandardMaterial("m", scene);
 material.disableLighting = true;
 material.diffuseColor = Color3.White();
@@ -584,6 +602,8 @@ mesh.material = material;
 Babylon Lite
 
 ```javascript
+import { createStandardMaterial } from "@babylonjs/lite";
+
 const material = createStandardMaterial();
 material.disableLighting = true;
 material.diffuseColor = [1.0, 1.0, 1.0];
@@ -612,6 +632,8 @@ vd.applyToMesh(mesh);
 Babylon Lite
 
 ```javascript
+import { createMeshFromData } from "@babylonjs/lite";
+
 const uvs = new Float32Array([ 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0 ]);
 const mesh = createMeshFromData(engine, "quad", positions, normals, indices, uvs);
 ```
@@ -623,6 +645,8 @@ LiteのPBRは出力時にガンマ補正するので、`setPbrGammaAlbedo`はア
 Babylon.js
 
 ```javascript
+import { Color3, Material, PBRMaterial, Texture } from "@babylonjs/core";
+
 const texture = new Texture("texture/sample1.png", scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
 texture.wrapU = Texture.CLAMP_ADDRESSMODE;
 texture.wrapV = Texture.CLAMP_ADDRESSMODE;
@@ -641,6 +665,8 @@ mesh.material = material;
 Babylon Lite
 
 ```javascript
+import { addToScene, createPbrMaterial, loadTexture2D, setPbrGammaAlbedo, setPbrUnlit } from "@babylonjs/lite";
+
 const texture = await loadTexture2D(engine, "texture/sample1.png", {
   mipMaps: false,
   invertY: false,
@@ -673,6 +699,8 @@ addToScene(scene, mesh);
 Babylon.js
 
 ```javascript
+import { MeshBuilder } from "@babylonjs/core";
+
 const mesh = MeshBuilder.CreatePlane("plane", { width: 2, height: 2 }, scene);
 if (useRightHandedSystem) mesh.flipFaces(false);
 ```
@@ -680,6 +708,8 @@ if (useRightHandedSystem) mesh.flipFaces(false);
 Babylon Lite
 
 ```javascript
+import { createPlane, getMeshGeometry, updateMeshGeometry } from "@babylonjs/lite";
+
 const mesh = createPlane(engine, { width: 2, height: 2 });
 mesh.name = "plane";
 if (useRightHandedSystem) {
@@ -698,6 +728,8 @@ if (useRightHandedSystem) {
 Babylon.js
 
 ```javascript
+import { Texture } from "@babylonjs/core";
+
 const texture = new Texture("texture/sample1.png", scene, true, true, Texture.TRILINEAR_SAMPLINGMODE);
 texture.wrapU = Texture.WRAP_ADDRESSMODE;
 texture.wrapV = Texture.WRAP_ADDRESSMODE;
@@ -711,6 +743,8 @@ texture.vOffset = -scroll;
 Babylon Lite
 
 ```javascript
+import { enableMaterialUvTransform, loadTexture2D, markMaterialUboDirty } from "@babylonjs/lite";
+
 const texture = await loadTexture2D(engine, "texture/sample1.png", {
   invertY: true,
   mipMaps: false,
@@ -735,6 +769,8 @@ markMaterialUboDirty(material);
 Babylon.js
 
 ```javascript
+import { Mesh, VertexData } from "@babylonjs/core";
+
 const indices = useRightHandedSystem ? indicesRHS : indicesLHS;
 const mesh = new Mesh("cube24", scene);
 const vd = new VertexData();
@@ -749,6 +785,8 @@ if (useRightHandedSystem) mesh.flipFaces(false);
 Babylon Lite
 
 ```javascript
+import { addToScene, createMeshFromData } from "@babylonjs/lite";
+
 for (let i = 0; i < textureCoordinates.length; i += 2) {
   textureCoordinates[i] = 1.0 - textureCoordinates[i];
 }
@@ -763,6 +801,8 @@ addToScene(scene, mesh);
 Babylon.js
 
 ```javascript
+import { Color3, StandardMaterial, Texture } from "@babylonjs/core";
+
 const material = new StandardMaterial("lambertLike", scene);
 material.diffuseTexture = new Texture("texture/sample1.png", scene, true, false, Texture.BILINEAR_SAMPLINGMODE);
 material.specularColor = Color3.Black();
@@ -772,6 +812,8 @@ material.specularPower = 1;
 Babylon Lite
 
 ```javascript
+import { createStandardMaterial, loadTexture2D } from "@babylonjs/lite";
+
 const material = createStandardMaterial();
 material.diffuseTexture = await loadTexture2D(engine, "texture/sample1.png", {
   invertY: false,
@@ -790,6 +832,8 @@ material.specularPower = 1;
 Babylon.js
 
 ```javascript
+import { Color3, DirectionalLight, HemisphericLight, Vector3 } from "@babylonjs/core";
+
 const hemi = new HemisphericLight("h", new Vector3(0.0, 1.0, 0.0), scene);
 hemi.diffuse = Color3.White();
 hemi.groundColor = Color3.White();
@@ -804,6 +848,8 @@ light.intensity = 0.5 * DIRECTIONAL_LIGHT_COEF;
 Babylon Lite
 
 ```javascript
+import { addToScene, createDirectionalLight, createHemisphericLight } from "@babylonjs/lite";
+
 const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.6 * AMBIENT_LIGHT_COEF);
 hemi.name = "h";
 hemi.diffuseColor = [1.0, 1.0, 1.0];
@@ -827,12 +873,16 @@ addToScene(scene, light);
 Babylon.js
 
 ```javascript
+import { MeshBuilder } from "@babylonjs/core";
+
 const mesh = MeshBuilder.CreateBox("box", { size: 2, flat: !useSmooth }, scene);
 ```
 
 Babylon Lite
 
 ```javascript
+import { addToScene, createBox } from "@babylonjs/lite";
+
 const mesh = createBox(engine, { size: 2 }); // flat オプションは無く、面法線固定
 mesh.name = "box";
 addToScene(scene, mesh);
@@ -847,6 +897,8 @@ addToScene(scene, mesh);
 Babylon.js
 
 ```javascript
+import { Color3, StandardMaterial, Texture } from "@babylonjs/core";
+
 const material = new StandardMaterial("phongLike", scene);
 material.diffuseTexture = new Texture("texture/sample1.png", scene, true, false, Texture.BILINEAR_SAMPLINGMODE);
 material.diffuseColor = Color3.Lerp(diffuse, Color3.White(), 1.0 - DIFFUSE_BLEND);
@@ -863,6 +915,8 @@ if (useEmission) {
 Babylon Lite
 
 ```javascript
+import { createStandardMaterial, loadTexture2D } from "@babylonjs/lite";
+
 const material = createStandardMaterial();
 material.diffuseTexture = await loadTexture2D(engine, "texture/sample1.png", {
   invertY: false, mipMaps: false, minFilter: "linear", magFilter: "linear",
@@ -898,6 +952,8 @@ demo/6をPBRで近づけた版です。誘電体としてメタリックを0、�
 Babylon.js
 
 ```javascript
+import { Color3, PBRMaterial, Texture } from "@babylonjs/core";
+
 const material = new PBRMaterial("pbr", scene);
 material.albedoTexture = new Texture("texture/sample1.png", scene, true, false, Texture.BILINEAR_SAMPLINGMODE);
 material.albedoColor = Color3.Lerp(diffuse, Color3.White(), 1.0 - DIFFUSE_BLEND);
@@ -917,6 +973,8 @@ if (useEmission) {
 Babylon Lite
 
 ```javascript
+import { createPbrMaterial, loadTexture2D, setPbrEmissive, setPbrGammaAlbedo, setPbrMetallicReflectance } from "@babylonjs/lite";
+
 const material = createPbrMaterial({
   baseColorFactor: [ /* Color3.Lerp と同じ補間 */, 1.0 ],
   metallicFactor: 0.0,
@@ -950,6 +1008,8 @@ if (useEmission) {
 Babylon.js
 
 ```javascript
+import { Color3, MeshBuilder, StandardMaterial } from "@babylonjs/core";
+
 const sphere = MeshBuilder.CreateSphere("s", { diameter: 3, segments: 64 }, scene);
 const material = new StandardMaterial("phongLike", scene);
 material.diffuseColor = new Color3(0.95, 0.95, 0.95);
@@ -961,6 +1021,8 @@ sphere.material = material;
 Babylon Lite
 
 ```javascript
+import { addToScene, createSphere, createStandardMaterial } from "@babylonjs/lite";
+
 const sphere = createSphere(engine, { diameter: 3, segments: 64 });
 sphere.name = "s";
 const material = createStandardMaterial();
@@ -978,6 +1040,8 @@ demo/5の左手系ベクトルとはZの符号が違います。右手系は`neg
 Babylon.js
 
 ```javascript
+import { DirectionalLight, Vector3 } from "@babylonjs/core";
+
 const lightVec = useRightHandedSystem ?
   new Vector3(0.85, 0.8, 0.75).negate().normalize() :
   new Vector3(-0.85, -0.8, 0.75).normalize();
@@ -988,6 +1052,8 @@ light.intensity = 0.5 * DIRECTIONAL_LIGHT_COEF;
 Babylon Lite
 
 ```javascript
+import { createDirectionalLight } from "@babylonjs/lite";
+
 const lightRaw = useRightHandedSystem ? [-0.85, -0.8, -0.75] : [-0.85, -0.8, 0.75];
 const lightVec = normalize3(lightRaw[0], lightRaw[1], lightRaw[2]);
 const light = createDirectionalLight([lightVec.x, lightVec.y, lightVec.z], 0.5 * DIRECTIONAL_LIGHT_COEF);
@@ -1004,6 +1070,8 @@ demo/7の球をOBJに替えた版です。Kaは`_mtlKa`に分離しています�
 Babylon.js
 
 ```javascript
+import { Color3 } from "@babylonjs/core";
+
 const sphere = await loadObjMtl(scene, MODEL_DIR, "sphere");
 applyDiffuse(sphere, new Color3(0.95, 0.95, 0.95));
 applyStandardSpecular(sphere, new Color3(0.5, 0.5, 0.5), 50.0);
@@ -1036,6 +1104,8 @@ sphere.scaling.set(0.015, 0.015, 0.015);
 Babylon.js
 
 ```javascript
+import { Color3 } from "@babylonjs/core";
+
 function applyMaterial() {
   const data = MATERIAL_DATA[materialIndex];
   material.diffuseColor = new Color3(data[0][0], data[0][1], data[0][2]);
@@ -1051,6 +1121,8 @@ function applyMaterial() {
 Babylon Lite
 
 ```javascript
+import { markMaterialUboDirty, rebuildMaterial } from "@babylonjs/lite";
+
 function applyMaterial() {
   const data = MATERIAL_DATA[materialIndex];
   material.diffuseColor = [data[0][0], data[0][1], data[0][2]];
@@ -1073,6 +1145,8 @@ function applyMaterial() {
 Babylon.js
 
 ```javascript
+import { Vector3 } from "@babylonjs/core";
+
 function setLight() {
   const lp = new Vector3(lightPosX, lightPosY, lightPosZ);
   if (lp.lengthSquared() < 1e-12) return;
@@ -1132,6 +1206,8 @@ bindPointer(canvas3d, {
 Babylon.js
 
 ```javascript
+import { Color3, MeshBuilder, StandardMaterial } from "@babylonjs/core";
+
 function makeModel(id, x) {
   const material = new StandardMaterial(`m${id}`, scene);
   material.specularColor = new Color3(specular[id][0], specular[id][1], specular[id][2]);
@@ -1148,6 +1224,8 @@ function makeModel(id, x) {
 Babylon Lite
 
 ```javascript
+import { addToScene, createSphere, createStandardMaterial } from "@babylonjs/lite";
+
 function makeModel(id, x) {
   const material = createStandardMaterial();
   material.name = `m${id}`;
@@ -1173,6 +1251,8 @@ Liteの`createPointLight`は強度を第2引数に取り、`range`をあとか�
 Babylon.js
 
 ```javascript
+import { PointLight, Vector3 } from "@babylonjs/core";
+
 const pointLight = new PointLight("pl", Vector3.Zero(), scene);
 pointLight.intensity = pointLightIntensity;
 pointLight.range = pointLightReach;
@@ -1183,6 +1263,8 @@ pointLight.position.set(pointLightPosX, pointLightPosY, pointLightPosZ);
 Babylon Lite
 
 ```javascript
+import { addToScene, createPointLight, setParent } from "@babylonjs/lite";
+
 const pointLight = createPointLight([0.0, 0.0, 0.0], pointLightIntensity);
 pointLight.name = "pl";
 pointLight.range = pointLightReach;
@@ -1204,6 +1286,8 @@ pointLight.position.set(pointLightPosX, pointLightPosY, pointLightPosZ);
 Babylon.js
 
 ```javascript
+import { Sprite, SpriteManager, Texture, Vector3 } from "@babylonjs/core";
+
 const mgr = new SpriteManager("sprites", "texture/sample2.png", 200, { width: 256, height: 256 }, scene, 0.01, Texture.NEAREST_SAMPLINGMODE);
 mgr.fogEnabled = false;
 for (const [x, y, z] of pos) {
@@ -1217,6 +1301,8 @@ for (const [x, y, z] of pos) {
 Babylon Lite
 
 ```javascript
+import { createSpritePool } from "@babylonjs/lite";
+
 const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 256, 256);
 for (const [x, y, z] of pos) {
   const s = pool.create(2.0, useRightHandedSystem);
@@ -1235,6 +1321,8 @@ for (const [x, y, z] of pos) {
 Babylon.js
 
 ```javascript
+import { Vector3 } from "@babylonjs/core";
+
 camera.position.set(rotX, camera_y, rotZ);
 camera.setTarget(new Vector3(0.0, 0.0, 0.0));
 ```
@@ -1253,6 +1341,8 @@ Liteの`projectWorldToNdc`は、xとyが-1から1、カメラの後ろのzが2�
 Babylon.js
 
 ```javascript
+import { Matrix, Vector3 } from "@babylonjs/core";
+
 camera.getViewMatrix().multiplyToRef(camera.getProjectionMatrix(), _viewProjection);
 const pProj = Vector3.Project(_tmpWorld, Matrix.Identity(), _viewProjection, vp);
 const sx = (pProj.x / rw) * canvas2d.width;
@@ -1263,6 +1353,8 @@ const wld = Vector3.Unproject(new Vector3(pProj.x, pProj.y, pProj.z), rwP, rhP, 
 Babylon Lite
 
 ```javascript
+import { projectWorldToNdc } from "@babylonjs/lite";
+
 projectWorldToNdc(scene, wp.x, wp.y, wp.z, ndc);
 const sx = ((ndc.x + 1.0) * 0.5) * canvas2d.width;
 const sy = ((1.0 - ndc.y) * 0.5) * canvas2d.height;
@@ -1278,6 +1370,8 @@ unprojectNdcToWorld(scene, ndc.x, ndc.y, ndc.z, wld);
 Babylon.js
 
 ```javascript
+import { Engine, Tools } from "@babylonjs/core";
+
 const engine = new Engine(canvas3d, true, { preserveDrawingBuffer: true });
 Tools.CreateScreenshot(engine, camera, { width: w, height: h }, (dataUrl) => { /* 3D と 2D を合成 */ }, "image/png", true);
 ```
@@ -1285,6 +1379,8 @@ Tools.CreateScreenshot(engine, camera, { width: w, height: h }, (dataUrl) => { /
 Babylon Lite
 
 ```javascript
+import { captureScreenshot, createEngine } from "@babylonjs/lite";
+
 const engine = await createEngine(canvas3d);
 captureScreenshot(engine).then((shot) => {
   cctx.putImageData(new ImageData(shot.data, shot.width, shot.height), 0, 0);
@@ -1303,6 +1399,8 @@ OBJを読み、ポインタでピボットを回します。回転行列は`rotZ
 Babylon.js
 
 ```javascript
+import { TransformNode } from "@babylonjs/core";
+
 scenePivot = new TransformNode("pivot", scene);
 scenePivot.position.set(0.0, 2.5, 0.0);
 const root = await loadObjMtl(scene, MODEL_DIR, "witch");
@@ -1313,6 +1411,8 @@ root.setParent(scenePivot);
 Babylon Lite
 
 ```javascript
+import { addToScene, createTransformNode, setParent } from "@babylonjs/lite";
+
 scenePivot = bindNode(scene, createTransformNode("pivot"));
 scenePivot.position.set(0.0, 2.5, 0.0);
 addToScene(scene, scenePivot);
@@ -1330,6 +1430,8 @@ root.setParent(scenePivot);
 Babylon.js
 
 ```javascript
+import { Matrix, Quaternion, Tools } from "@babylonjs/core";
+
 const rotZ = Matrix.RotationZ(Tools.ToRadians(0.0));
 const rotY = Matrix.RotationY((useRightHandedSystem ? 1.0 : -1.0) * Tools.ToRadians(rotateY));
 const rotX = Matrix.RotationX(Tools.ToRadians(rotateX));
@@ -1339,6 +1441,8 @@ scenePivot.rotationQuaternion = Quaternion.FromRotationMatrix(rotZ.multiply(rotY
 Babylon Lite
 
 ```javascript
+import { createQuatFromRotationMat4 } from "@babylonjs/lite";
+
 const matrix = multiplyRowMajor(rotationZ(rotZ), multiplyRowMajor(rotationY(rotY), rotationX(rotX)));
 const quat = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
 scenePivot.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
@@ -1389,6 +1493,8 @@ Babylon.jsの`camera.fovMode=Camera.FOVMODE_VERTICAL`に相当する代入はLit
 Babylon.js
 
 ```javascript
+import { Color3, Scene, TransformNode, UniversalCamera, Vector3 } from "@babylonjs/core";
+
 scene.fogMode = Scene.FOGMODE_LINEAR;
 scene.fogStart = 10.0;
 scene.fogEnd = 50.0;
@@ -1406,6 +1512,8 @@ scenePivot.position.set(0.0, lookY, 0.0);
 Babylon Lite
 
 ```javascript
+import { addToScene, createFreeCamera, createTransformNode, setFog } from "@babylonjs/lite";
+
 setFog(scene, { mode: 3, density: 0.0, start: 10.0, end: 50.0, color: [0.0, 0.0, 1.0] });
 const camera = createFreeCamera({ x: 0.0, y: lookY, z: 5.0 }, { x: 0.0, y: lookY, z: 0.0 });
 camera.nearPlane = 0.1;
@@ -1425,6 +1533,8 @@ addToScene(scene, scenePivot);
 Babylon.js
 
 ```javascript
+import { Color3, DirectionalLight, DynamicTexture, HemisphericLight, SpotLight, Vector3 } from "@babylonjs/core";
+
 const hemi = new HemisphericLight("h", new Vector3(0.0, 1.0, 0.0), scene);
 hemi.diffuse = Color3.White();
 hemi.groundColor = Color3.White();
@@ -1445,6 +1555,8 @@ if (useSpotLight) {
 Babylon Lite
 
 ```javascript
+import { addToScene, createDirectionalLight, createHemisphericLight, createSpotLight } from "@babylonjs/lite";
+
 const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.5 * AMBIENT_LIGHT_COEF);
 hemi.diffuseColor = [1.0, 1.0, 1.0];
 hemi.groundColor = [1.0, 1.0, 1.0];
@@ -1468,6 +1580,8 @@ if (useSpotLight) {
 Babylon.js
 
 ```javascript
+import { ShadowGenerator } from "@babylonjs/core";
+
 const shadowGen = new ShadowGenerator(2048, light);
 shadowGen.filter = ShadowGenerator.FILTER_PCF;
 shadowGen.filteringQuality = ShadowGenerator.QUALITY_HIGH; // 5×5
@@ -1479,6 +1593,8 @@ mesh.receiveShadows = true;
 Babylon Lite
 
 ```javascript
+import { createPcfDirectionalShadowGenerator, createPcfSpotlightShadowGenerator, registerSceneWithShadowSupport } from "@babylonjs/lite";
+
 if (light?.lightType === "directional") {
   light.shadowGenerator = createPcfDirectionalShadowGenerator(engine, light, { mapSize: 2048, forceRefreshEveryFrame: true });
   light.metadata = { ...(light.metadata || {}), casters: new Set() };
@@ -1500,6 +1616,8 @@ await registerSceneWithShadowSupport(scene);
 Babylon.js
 
 ```javascript
+import { CreateGreasedLine } from "@babylonjs/core";
+
 const lines = CreateGreasedLine(`${s.name}_wire`, { points: allPoints }, materialOptions, scene);
 lines.parent = root;
 if (useWireframeGradient) applyWireframeGradientToGreasedLine(lines, useDistance);
@@ -1508,6 +1626,8 @@ if (useWireframeGradient) applyWireframeGradientToGreasedLine(lines, useDistance
 Babylon Lite
 
 ```javascript
+import { createLineSystem } from "@babylonjs/lite";
+
 const lineMesh = createLineSystem(engine, { name: `${name}_wire`, lines: allLines, color });
 lineMesh.parent = root;
 root.children.push(lineMesh);
@@ -1572,6 +1692,8 @@ Liteも、`metadata.uniqueId`と`objMtlSourceUniqueId`が異なるときはク�
 Babylon.js
 
 ```javascript
+import { Color3, Color4, MeshBuilder, MirrorTexture, StandardMaterial, Texture } from "@babylonjs/core";
+
 const mirror = new MirrorTexture("mirror", 1024, scene, true, undefined, Texture.BILINEAR_SAMPLINGMODE, true);
 mirror.clearColor = new Color4(0.0, 0.0, 1.0, 1.0);
 const mirrorMesh = MeshBuilder.CreateGround("reflector", { width: GROUND_PLANE_SIZE, height: GROUND_PLANE_SIZE, subdivisions: 1 }, scene);
@@ -1586,6 +1708,8 @@ mirrorMesh.receiveShadows = true;
 Babylon Lite
 
 ```javascript
+import { createGround, createStandardMaterial } from "@babylonjs/lite";
+
 // MirrorTexture は無い。床メッシュだけ残す
 const mirrorMesh = createGround(engine, { width: GROUND_PLANE_SIZE, height: GROUND_PLANE_SIZE, subdivisions: 1 });
 const mirrorMaterial = createStandardMaterial();
@@ -1608,6 +1732,8 @@ mirrorMesh.receiveShadows = true;
 Babylon.js
 
 ```javascript
+import { Color3, MeshBuilder, PBRMaterial } from "@babylonjs/core";
+
 const water = MeshBuilder.CreateGround("water", { width: GROUND_PLANE_SIZE, height: GROUND_PLANE_SIZE, subdivisions: WATER_SUBDIV }, scene);
 const waterMaterial = new PBRMaterial("water", scene);
 waterMaterial.metallic = WATER_METALNESS;
@@ -1624,6 +1750,8 @@ waterMaterial.reflectionTexture = mirror;
 Babylon Lite
 
 ```javascript
+import { createGround, createPbrMaterial, setPbrClearCoat } from "@babylonjs/lite";
+
 const water = createGround(engine, { width: GROUND_PLANE_SIZE, height: GROUND_PLANE_SIZE, subdivisions: WATER_SUBDIV });
 const waterF0 = (WATER_IOR - 1.0) / (WATER_IOR + 1.0);
 const waterMaterial = createPbrMaterial({
@@ -1649,6 +1777,8 @@ demo/15を左右のビューポートで描きます。反射はdemo/15と同じ
 Babylon.js
 
 ```javascript
+import { UniversalCamera, Vector3, Viewport } from "@babylonjs/core";
+
 const camL = new UniversalCamera("camL", new Vector3(STEREO_TRANS, lookY, 7.5), scene);
 const camR = new UniversalCamera("camR", new Vector3(-STEREO_TRANS, lookY, 7.5), scene);
 for (const c of [camL, camR]) {
@@ -1665,6 +1795,8 @@ scene.activeCameras = [camL, camR];
 Babylon Lite
 
 ```javascript
+import { addToScene, createFreeCamera } from "@babylonjs/lite";
+
 const camL = createFreeCamera({ x: STEREO_TRANS, y: lookY, z: 7.5 }, { x: 0.0, y: lookY, z: 0.0 });
 camL.viewport = { x: 0.0, y: 0.0, width: 0.5, height: 1.0 };
 const camR = createFreeCamera({ x: -STEREO_TRANS, y: lookY, z: 7.5 }, { x: 0.0, y: lookY, z: 0.0 });
@@ -1688,6 +1820,8 @@ scene.render();
 Babylon Lite
 
 ```javascript
+import { renderStereo } from "@babylonjs/lite";
+
 camL.target.set(tx, ty, tz);
 camR.target.set(tx, ty, tz);
 renderStereo(engine, scene, camL, camR, delta);
@@ -1705,6 +1839,8 @@ return false;
 Babylon.js
 
 ```javascript
+import { Color3, Scene, SpriteManager, Texture } from "@babylonjs/core";
+
 scene.fogMode = Scene.FOGMODE_LINEAR;
 scene.fogColor = new Color3(0.0, 0.0, 1.0);
 scene.fogStart = 5.0;
@@ -1716,6 +1852,8 @@ mgr.fogEnabled = true;
 Babylon Lite
 
 ```javascript
+import { createSpritePool, setFog } from "@babylonjs/lite";
+
 setFog(scene, { mode: 3, density: 0.0, start: 5.0, end: 20.0, color: [0.0, 0.0, 1.0] });
 const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 256, 256);
 ```
@@ -1743,6 +1881,8 @@ Babylon.jsに同名が無いので、コードの対比はありません。demo
 Babylon.js
 
 ```javascript
+import { DefaultRenderingPipeline } from "@babylonjs/core";
+
 const pipeline = new DefaultRenderingPipeline("dof", false, scene, [camera]);
 pipeline.depthOfFieldEnabled = true;
 pipeline.depthOfFieldBlurLevel = DepthOfFieldEffectBlurLevel.High;
@@ -1754,6 +1894,8 @@ pipeline.depthOfField.lensSize = 70;
 Babylon Lite
 
 ```javascript
+import { createDepthOfFieldPostProcessTask } from "@babylonjs/lite";
+
 // createDepthOfFieldPostProcessTask はサンプルできる深度ターゲットが必要。
 // 既定の depth24plus は色として読めないので、パイプラインは作らない。
 const focalLength = 50;
@@ -1772,6 +1914,8 @@ HUDに出す数値の計算は残しています。
 Babylon.js
 
 ```javascript
+import { Material, Mesh, MeshBuilder, StandardMaterial, Texture } from "@babylonjs/core";
+
 const planeTex = new Texture("texture/sample2.png", scene, false, false, Texture.TRILINEAR_SAMPLINGMODE);
 planeTex.uScale = -1;
 planeTex.uOffset = 1;
@@ -1791,6 +1935,8 @@ quad.billboardMode = Mesh.BILLBOARDMODE_ALL;
 Babylon Lite
 
 ```javascript
+import { addToScene, createPlane, createStandardMaterial, loadTexture2D, setStandardEmissiveTexture } from "@babylonjs/lite";
+
 const planeTex = await loadTexture2D(engine, "texture/sample2.png", {
   mipMaps: true, invertY: false, addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge",
   minFilter: "linear", magFilter: "linear",
@@ -1813,6 +1959,8 @@ addToScene(scene, quad);
 `BILLBOARDMODE_ALL`は、各板をカメラの位置へ向けるのではありません。カメラの回転を全板で共有します。`createPlane`はXYで法線が-Z、カメラの`worldMatrix`の第3列が見る方向なので、その行列からクォータニオンを作ります。板ごとに`createQuatFromLookDirectionRH`すると端が傾きます。
 
 ```javascript
+import { createQuatFromRotationMat4 } from "@babylonjs/lite";
+
 const billboard = createQuatFromRotationMat4(camera.worldMatrix);
 for (const plane of planes) {
   plane.rotationQuaternion.set(billboard.x, billboard.y, billboard.z, billboard.w);
@@ -1828,6 +1976,8 @@ for (const plane of planes) {
 Babylon.js
 
 ```javascript
+import { Color3, MeshBuilder, Quaternion } from "@babylonjs/core";
+
 const line = MeshBuilder.CreateLines(`ln_${a}_${b}`, { points: [points[a], points[b]], updatable: false }, scene);
 line.color = Color3.White();
 line.position.set(0.0, 0.0, useRightHandedSystem ? -6.0 : 6.0);
@@ -1837,6 +1987,8 @@ line.rotationQuaternion = Quaternion.FromRotationMatrix(lineRotMat);
 Babylon Lite
 
 ```javascript
+import { addToScene, createLines } from "@babylonjs/lite";
+
 const line = createLines(engine, {
   name: `ln_${a}_${b}`,
   points: [points[a], points[b]],
@@ -1864,6 +2016,8 @@ addToScene(scene, line);
 Babylon.js
 
 ```javascript
+import { Color4, UniversalCamera, Vector3 } from "@babylonjs/core";
+
 scene.clearColor = new Color4(1.0, 1.0, 1.0, 1.0);
 const camera = new UniversalCamera("cam", new Vector3(0.0, 52.0, 10.0), scene);
 camera.minZ = 0.1;
@@ -1875,6 +2029,8 @@ camera.setTarget(new Vector3(0.0, 50.0, 0.0));
 Babylon Lite
 
 ```javascript
+import { addToScene, createFreeCamera } from "@babylonjs/lite";
+
 scene.clearColor = { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
 const camera = createFreeCamera({ x: 0.0, y: 52.0, z: 10.0 }, { x: 0.0, y: 50.0, z: 0.0 });
 camera.nearPlane = 0.1;
@@ -1890,6 +2046,8 @@ addToScene(scene, camera);
 Babylon.js
 
 ```javascript
+import { Color3, DirectionalLight, HemisphericLight, Vector3 } from "@babylonjs/core";
+
 const hemi = new HemisphericLight("hemi", new Vector3(0.0, 1.0, 0.0), scene);
 hemi.diffuse = Color3.White();
 hemi.groundColor = Color3.White();
@@ -1904,6 +2062,8 @@ light.intensity = 0.5 * DIRECTIONAL_LIGHT_COEF * BABYLON_LIGHT_SCALE;
 Babylon Lite
 
 ```javascript
+import { addToScene, createDirectionalLight, createHemisphericLight } from "@babylonjs/lite";
+
 const hemi = createHemisphericLight([0.0, 1.0, 0.0], 0.6 * AMBIENT_LIGHT_COEF * BABYLON_LIGHT_SCALE);
 hemi.diffuseColor = [1.0, 1.0, 1.0];
 hemi.groundColor = [1.0, 1.0, 1.0];
@@ -1921,6 +2081,8 @@ addToScene(scene, light);
 Babylon.js
 
 ```javascript
+import { Vector3 } from "@babylonjs/core";
+
 camera.position.set(camera_x, camera_y, camera_z);
 camera.setTarget(new Vector3(look_x, look_y, look_z));
 scene.render();
@@ -1942,6 +2104,8 @@ camera.target.set(look_x, look_y, look_z);
 Babylon.js
 
 ```javascript
+import { Matrix, Quaternion } from "@babylonjs/core";
+
 scene.imageProcessingConfiguration.exposure = 0.85;
 scene.imageProcessingConfiguration.contrast = 1.05;
 groundModel.scaling.setAll(6.0);
@@ -1956,6 +2120,8 @@ if (useQuaternion) {
 Babylon Lite
 
 ```javascript
+import { createQuatFromRotationMat4 } from "@babylonjs/lite";
+
 scene.imageProcessing.exposure = 0.85;
 scene.imageProcessing.contrast = 1.05;
 groundModel.scaling.set(6.0, 6.0, 6.0);
@@ -1980,6 +2146,8 @@ game/3に、線形フォグ（`setFog` mode 3、開始50、終了500、白）を
 Babylon.js
 
 ```javascript
+import { Color3, Scene } from "@babylonjs/core";
+
 scene.fogMode = Scene.FOGMODE_LINEAR;
 scene.fogStart = 50.0;
 scene.fogEnd = 500.0;
@@ -1991,6 +2159,8 @@ scene.imageProcessingConfiguration.contrast = 1.0;
 Babylon Lite
 
 ```javascript
+import { setFog } from "@babylonjs/lite";
+
 setFog(scene, { mode: 3, density: 0.0, start: 50.0, end: 500.0, color: [1.0, 1.0, 1.0] });
 scene.imageProcessing.exposure = 1.0;
 scene.imageProcessing.contrast = 1.0;
@@ -2034,6 +2204,8 @@ if (jikiModel) jiki.pose(jikiModel);
 Babylon.js
 
 ```javascript
+import { Matrix, Quaternion, Tools } from "@babylonjs/core";
+
 pose(node) {
   const rotX = Matrix.RotationX(Tools.ToRadians(-this.rx()));
   const rotY = Matrix.RotationY(Tools.ToRadians(this.ry() + 180.0));
@@ -2047,6 +2219,8 @@ pose(node) {
 Babylon Lite
 
 ```javascript
+import { createQuatFromRotationMat4 } from "@babylonjs/lite";
+
 pose(node) {
   const matrix = jikiMatrix(this.rx(), this.ry(), this.rz());
   const q = createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
@@ -2062,6 +2236,8 @@ game/5に噴射スプライトを足した版です。`createSpritePool`と`game
 Babylon.js
 
 ```javascript
+import { Color4, Sprite, SpriteManager } from "@babylonjs/core";
+
 jetSpriteManager = new SpriteManager("jet", "texture/jet.png", 4000, { width: 128, height: 128 }, scene);
 const sprite = new Sprite("jet", jetSpriteManager);
 sprite.size = 1.0;
@@ -2071,6 +2247,8 @@ sprite.color = new Color4(1.0, 1.0, 1.0, 1.0);
 Babylon Lite
 
 ```javascript
+import { createSpritePool } from "@babylonjs/lite";
+
 jetPool = await createSpritePool(engine, scene, "texture/jet.png", 4000, 128, 128);
 const sprite = jetPool.create(1.0);
 sprite.color.r = 1.0;
@@ -2086,6 +2264,8 @@ sprite.color.a = 1.0;
 Babylon.js
 
 ```javascript
+import { Color3 } from "@babylonjs/core";
+
 const { rx, ry } = rxRyDegFromForward(fx, fy, fz);
 mesh.rotationQuaternion = quaternionJikiPose(rx, ry, s.rz());
 applyEmissive(shotModel, new Color3(1.0, 1.0, 0.0));
@@ -2118,6 +2298,8 @@ if (hitProjNdc.z < -1.0 || hitProjNdc.z > 1.0) return;
 Babylon Lite
 
 ```javascript
+import { projectWorldToNdc } from "@babylonjs/lite";
+
 projectWorldToNdc(scene, wx, wy, wz, hitProjNdc);
 if (hitProjNdc.z < 0.0 || hitProjNdc.z > 1.0) return;
 ```
@@ -2133,6 +2315,8 @@ Babylon.jsの`Vector3.Project`をNDCに戻したzは、およそ-1から1です�
 Babylon.js
 
 ```javascript
+import { ShadowGenerator, Vector3 } from "@babylonjs/core";
+
 light.position = new Vector3(0, 200, 0);
 light.shadowMinZ = 0.1;
 light.shadowMaxZ = 1000.0;
@@ -2148,6 +2332,8 @@ shadowGenerator.addShadowCaster(mesh);
 Babylon Lite
 
 ```javascript
+import { createPcfDirectionalShadowGenerator, registerSceneWithShadowSupport } from "@babylonjs/lite";
+
 light.position.set(0.0, 200.0, 0.0);
 light.shadowGenerator = createPcfDirectionalShadowGenerator(engine, light, { mapSize: SHADOW_MAP_SIZE, forceRefreshEveryFrame: true });
 light.metadata = { ...(light.metadata || {}), casters: new Set() };
@@ -2164,6 +2350,8 @@ await registerSceneWithShadowSupport(scene);
 Babylon.js
 
 ```javascript
+import { BabylonGamepad, Sound } from "@babylonjs/core";
+
 gamepad = new BabylonGamepad(scene);
 gamepad.setTolerance(0.5, 1.0);
 gamepad.addEventListener(processGamepadEvent);
@@ -2232,6 +2420,8 @@ myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
 Babylon Lite（`babylon_lite/demo/common.js`の骨子と`babylon_lite/demo/2.html`）
 
 ```javascript
+import { renderFrame, resizeEngine } from "@babylonjs/lite";
+
 export function myRunRenderLoop(engine, framePerSecond, frameFunc) {
   const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
   const step = 1000 / Math.max(1, getFps());
@@ -2250,6 +2440,8 @@ myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
 Babylon Liteの計測あり版（`babylon_lite/demo/common.js`の`myRunRenderLoopMeasured`と`babylon_lite/demo/4.html`）
 
 ```javascript
+import { renderFrame, resizeEngine } from "@babylonjs/lite";
+
 export function myRunRenderLoopMeasured(engine, framePerSecond, frameFunc) {
   const getFps = typeof framePerSecond === "function" ? framePerSecond : () => framePerSecond;
   engine.getFps = getDisplayedFps;
@@ -2299,6 +2491,8 @@ shadowGenerator.removeShadowCaster(mesh, false);
 Babylon Lite（`common.js`）
 
 ```javascript
+import { setShadowTaskCasterMeshes } from "@babylonjs/lite";
+
 export function addShadowCaster(light, node) {
   const set = light.metadata?.casters;
   if (node?.material) set.add(node);
@@ -2320,6 +2514,8 @@ Babylon.jsの投影はHTMLと`gameCommon.js`にあり、`common.js`にはあり�
 Babylon.js（`babylon/game/gameCommon.js`）
 
 ```javascript
+import { Matrix, Vector3 } from "@babylonjs/core";
+
 const p = Vector3.Project(new Vector3(worldX, worldY, worldZ), Matrix.Identity(), scene.getTransformMatrix(), viewport);
 outNdc.x = (p.x / w) * 2 - 1;
 outNdc.y = (1 - p.y / h) * 2 - 1;
@@ -2329,6 +2525,8 @@ outNdc.z = p.z; // Project の奥行き。およそ -1 から 1
 Babylon Lite（`babylon_lite/demo/common.js`）
 
 ```javascript
+import { getViewMatrix, getViewProjectionMatrix, projectWorldToScreen } from "@babylonjs/lite";
+
 const projected = projectWorldToScreen(
   { x: worldX, y: worldY, z: worldZ },
   getViewMatrix(camera),
@@ -2349,6 +2547,8 @@ Babylon.jsは`scene.activeCameras`と1回の`scene.render()`です。Liteは次�
 Babylon Lite（`babylon_lite/demo/common.js`）
 
 ```javascript
+import { renderFrame, renderStereo } from "@babylonjs/lite";
+
 export function renderStereo(engine, scene, left, right, delta) {
   task.config.cam = left;
   task.config.clr = true;
@@ -2367,6 +2567,8 @@ export function renderStereo(engine, scene, left, right, delta) {
 Babylon.js
 
 ```javascript
+import { Color4, Sprite, SpriteManager, Texture, Vector3 } from "@babylonjs/core";
+
 const mgr = new SpriteManager(name, url, capacity, { width: cellWidth, height: cellHeight }, scene, epsilon, Texture.NEAREST_SAMPLINGMODE);
 const s = new Sprite("sp", mgr);
 s.position = new Vector3(x, y, z);
@@ -2378,6 +2580,8 @@ s.color = new Color4(r, g, b, a);
 Babylon Lite（`createSpritePool`が返す`create`）
 
 ```javascript
+import { addBillboardSystemToScene, billboardBlendAlpha, createFacingBillboardSystem, loadSpriteAtlas } from "@babylonjs/lite";
+
 const atlas = await loadSpriteAtlas(engine, url, { gridSize: [cellWidth, cellHeight], sampling: "nearest" });
 const system = createFacingBillboardSystem(atlas, { capacity, blendMode: billboardBlendAlpha });
 addBillboardSystemToScene(scene, system);
@@ -2398,6 +2602,8 @@ Babylon.jsは`LoadAssetContainerAsync`と`@babylonjs/loaders`のOBJプラグイ�
 Babylon.js
 
 ```javascript
+import { TransformNode, VertexBuffer } from "@babylonjs/core";
+
 const container = await LoadAssetContainerAsync(`data:${objText}`, scene, { rootUrl: path, pluginExtension: ".obj" });
 if (!hasVertexNormals) {
   for (const mesh of container.meshes || []) {
@@ -2411,6 +2617,8 @@ const root = new TransformNode(`${modelName}_root`, scene);
 Babylon Lite
 
 ```javascript
+import { addToScene, createMeshFromData, createStandardMaterial, createTransformNode, loadTexture2D, setParent } from "@babylonjs/lite";
+
 const parsed = parseObj(await response.text());
 const root = bindNode(scene, createTransformNode(`${modelName}_root`));
 const normalArray = parsed.hasVertexNormals ? Float32Array.from(normals) : computeNormals(positionArray, indexArray);
@@ -2446,6 +2654,8 @@ else if (material.albedoColor) material.albedoColor.copyFrom(diffuseColor);
 Babylon Lite
 
 ```javascript
+import { markMaterialUboDirty } from "@babylonjs/lite";
+
 mesh.material.diffuseColor = asRgb(diffuseColor).slice();
 markMaterialUboDirty(mesh.material);
 ```
@@ -2463,6 +2673,8 @@ demo版との差は、ゲームが呼ぶ3関数です。Liteのgame版はdemo版
 Babylon.js
 
 ```javascript
+import { Color3 } from "@babylonjs/core";
+
 const base = material.diffuseColor || material.albedoColor;
 const e = base.clone();
 material.emissiveColor = new Color3(e.r * ambient, e.g * ambient, e.b * ambient);
@@ -2471,6 +2683,8 @@ material.emissiveColor = new Color3(e.r * ambient, e.g * ambient, e.b * ambient)
 Babylon Lite
 
 ```javascript
+import { markMaterialUboDirty } from "@babylonjs/lite";
+
 const base = material?.diffuseColor;
 material.emissiveColor = [base[0] * ambient, base[1] * ambient, base[2] * ambient];
 markMaterialUboDirty(material);
@@ -2483,6 +2697,8 @@ markMaterialUboDirty(material);
 Babylon.js
 
 ```javascript
+import { Color3 } from "@babylonjs/core";
+
 if (material.diffuseColor) material.diffuseColor.set(0, 0, 0);
 material.emissiveColor = new Color3(color.r, color.g, color.b);
 material.useEmissiveAsIllumination = true;
@@ -2491,6 +2707,8 @@ material.useEmissiveAsIllumination = true;
 Babylon Lite
 
 ```javascript
+import { markMaterialUboDirty } from "@babylonjs/lite";
+
 const rgb = asRgb(color, [0.0, 0.0, 0.0]);
 material.diffuseColor = [0.0, 0.0, 0.0];
 material.emissiveColor = rgb.slice();
@@ -2506,6 +2724,8 @@ markMaterialUboDirty(material);
 Babylon.js
 
 ```javascript
+import { VertexBuffer, VertexData } from "@babylonjs/core";
+
 if (mesh.isVerticesDataPresent(VertexBuffer.NormalKind)) continue;
 const normals = [];
 VertexData.ComputeNormals(positions, indices, normals);
@@ -2515,6 +2735,8 @@ mesh.setVerticesData(VertexBuffer.NormalKind, normals, true);
 Babylon Lite
 
 ```javascript
+import { updateMeshNormals } from "@babylonjs/lite";
+
 if (!geometry || mesh.metadata?.fileNormals) continue;
 geometry.normals = computeNormals(geometry.positions, geometry.indices);
 updateMeshNormals(mesh.metadata.engine, mesh, geometry.normals);
@@ -2529,6 +2751,8 @@ updateMeshNormals(mesh.metadata.engine, mesh, geometry.normals);
 Babylon.js
 
 ```javascript
+import { Matrix, Tools, Vector3 } from "@babylonjs/core";
+
 const v = new Vector3(0.0, 0.0, -1.0);
 const m = Matrix.RotationX(Tools.ToRadians(rx)).multiply(Matrix.RotationY(Tools.ToRadians(ry)));
 return Vector3.TransformCoordinates(v, m);
@@ -2537,6 +2761,8 @@ return Vector3.TransformCoordinates(v, m);
 Babylon Lite
 
 ```javascript
+import { transformCoordinates } from "@babylonjs/lite";
+
 const m = multiplyRowMajor(rotationX(toRadians(rx)), rotationY(toRadians(ry)));
 return transformCoordinates(0.0, 0.0, -1.0, m);
 ```
@@ -2556,6 +2782,8 @@ Babylon.jsの実装は`common.js`の「投影」に引用した`Vector3.Project`
 Babylon.js
 
 ```javascript
+import { Matrix, Quaternion, Tools } from "@babylonjs/core";
+
 const rotY = Matrix.RotationY(Tools.ToRadians(ryDeg + 180.0));
 const rotX = Matrix.RotationX(Tools.ToRadians(-rxDeg));
 const rotZ = Matrix.RotationZ(Tools.ToRadians(rzDeg));
@@ -2565,6 +2793,8 @@ return Quaternion.FromRotationMatrix(rotZ.multiply(rotX.multiply(rotY)));
 Babylon Lite
 
 ```javascript
+import { createQuatFromRotationMat4 } from "@babylonjs/lite";
+
 const matrix = multiplyRowMajor(rotationZ(toRadians(rzDeg)), multiplyRowMajor(rotationX(toRadians(-rxDeg)), rotationY(toRadians(ryDeg + 180.0))));
 return createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Float32Array.from(matrix));
 ```
@@ -2578,6 +2808,8 @@ return createQuatFromRotationMat4(matrix instanceof Float32Array ? matrix : Floa
 Babylon.js
 
 ```javascript
+import { Matrix, Quaternion } from "@babylonjs/core";
+
 const mat = Matrix.FromValues(
   r.x, u.x, f.x, 0,
   r.y, u.y, f.y, 0,
@@ -2590,6 +2822,8 @@ this._lookQuat = Quaternion.FromRotationMatrix(mat);
 Babylon Lite
 
 ```javascript
+import { createQuatFromRotationMat4 } from "@babylonjs/lite";
+
 const look = [
   r.x, u.x, f.x, 0,
   r.y, u.y, f.y, 0,
@@ -2614,6 +2848,8 @@ this._lookQuat = createQuatFromRotationMat4(Float32Array.from(look));
 Babylon.js
 
 ```javascript
+import { Color3, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Texture, Vector3 } from "@babylonjs/core";
+
 const labelTexture = new DynamicTexture("hudLabel", { width: 64, height: 16 }, scene, false);
 labelTexture.updateSamplingMode(Texture.NEAREST_NEAREST);
 const labelMaterial = new StandardMaterial("hudLabelMat", scene);
@@ -2632,6 +2868,8 @@ scene.setRenderingAutoClearDepthStencil(1, false);
 Babylon Lite
 
 ```javascript
+import { addToScene, createDynamicTexture, createLines, createPlane, createStandardMaterial, setStandardOpacityTexture } from "@babylonjs/lite";
+
 const labelTexture = createDynamicTexture(engine, 64, 16, { mipMaps: false, minFilter: "nearest", magFilter: "nearest" });
 const labelMaterial = createStandardMaterial();
 labelMaterial.diffuseTexture = labelTexture;
@@ -2655,6 +2893,8 @@ addToScene(scene, line);
 Babylon.js
 
 ```javascript
+import { MeshBuilder, Vector3 } from "@babylonjs/core";
+
 if (enemyHudProj.z < -1.0 || enemyHudProj.z > 1.0) {
   hud.labelPlane.setEnabled(false);
   hud.line.setEnabled(false);
@@ -2668,6 +2908,8 @@ hud.labelTexture.update();
 Babylon Lite
 
 ```javascript
+import { updateDynamicTexture, updateLineSystem } from "@babylonjs/lite";
+
 if (enemyHudProj.z < 0.0 || enemyHudProj.z > 1.0) {
   hud.labelPlane.setEnabled(false);
   hud.line.setEnabled(false);
