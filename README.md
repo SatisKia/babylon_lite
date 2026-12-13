@@ -369,7 +369,7 @@ Babylon Liteに`Sound`は無いので、`BabylonLiteAudio`が`HTMLAudioElement`�
 
 ## demo
 
-共通の画面は640×480の3D canvasと、その上の2D canvasです。実数の色とベクトルは、Babylon.js版が`1.0`と書く箇所を`1.0`のまま残しています。添字や頂点数などBabylon.js版が整数のままの値は整数です。各HTMLで何を置き換えたかは、「実践」の各HTMLの節の先頭にまとめています。
+共通の画面は640×480の3D canvasと、その上の2D canvasです。各HTMLで何を置き換えたかは、「実践」の各HTMLの節の先頭にまとめています。
 
 ## game
 
