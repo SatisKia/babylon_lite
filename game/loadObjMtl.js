@@ -1,5 +1,5 @@
-import { addToScene, createMeshFromData, createStandardMaterial, createTransformNode, loadTexture2D, markMaterialUboDirty, resizeMeshGeometry, setStandardEmissiveTexture, updateMeshNormals } from "@babylonjs/lite";
-import { asRgb, bindNode, childMeshes, computeNormals, removeShadowCaster, useRightHandedSystem } from "./common.js";
+import { addToScene, createMeshFromData, createStandardMaterial, createTransformNode, loadTexture2D, markMaterialUboDirty, releaseTexture, resizeMeshGeometry, setStandardEmissiveTexture, updateMeshNormals } from "@babylonjs/lite";
+import { asRgb, bindNode, childMeshes, computeNormals, nextObjMtlInstanceId, removeShadowCaster, useRightHandedSystem } from "./common.js";
 
 function parseFace(token) {
   const [v, vt, vn] = token.split("/");
@@ -109,7 +109,8 @@ export async function loadObjMtl(scene, basePath, modelName) {
   }
   const engine = scene.surface.engine;
   const root = bindNode(scene, createTransformNode(`${modelName}_root`));
-  root.metadata.objMtlSourceUniqueId = root.metadata.uniqueId = ++loadObjMtl._id;
+  const uid = nextObjMtlInstanceId();
+  root.metadata.objMtlSourceUniqueId = root.metadata.uniqueId = uid;
   for (const group of parsed.groups) {
     const positions = [];
     const uvs = [];
@@ -155,7 +156,7 @@ export async function loadObjMtl(scene, basePath, modelName) {
     const material = createStandardMaterial();
     material.name = def?.name || "default";
     material.diffuseColor = def?.kd ? def.kd.slice() : [1.0, 1.0, 1.0];
-    // Liteの標準シェーダはambientColorをそのまま加算する。Babylonはシーン環境光が黒だとKaを足さない。
+    // Liteの標準シェーダはambientColorをそのまま加算する。Babylon.jsはシーン環境光が黒だとKaを足さない。
     material._mtlKa = def?.ka ? def.ka.slice() : [0.0, 0.0, 0.0];
     material.ambientColor = [0.0, 0.0, 0.0];
     material.specularColor = def?.ks ? def.ks.slice() : [0.0, 0.0, 0.0];
@@ -177,12 +178,43 @@ export async function loadObjMtl(scene, basePath, modelName) {
   addToScene(scene, root);
   return root;
 }
-loadObjMtl._id = 1;
+function releaseObjMtlMaterialTextures(material) {
+  if (material.diffuseTexture) {
+    releaseTexture(material.diffuseTexture);
+    material.diffuseTexture = null;
+  }
+  if (material.emissiveTexture) {
+    releaseTexture(material.emissiveTexture);
+    material.emissiveTexture = null;
+  }
+}
+
+function materialStillInScene(scene, material) {
+  for (const mesh of scene.meshes) {
+    if (mesh.material === material) return true;
+  }
+  return false;
+}
 
 export function disposeObjMtlRoot(root, light) {
   if (!root || root.isDisposed?.()) return;
   if (light) removeShadowCaster(light, root);
+  const scene = root.metadata?._scene;
+  const sourceId = root.metadata?.objMtlSourceUniqueId;
+  const uid = root.metadata?.uniqueId;
+  const isClone = sourceId != null && uid != null && uid !== sourceId;
+  const materials = new Set();
+  if (scene && !isClone) {
+    for (const mesh of meshesOf(root)) {
+      if (mesh.material) materials.add(mesh.material);
+    }
+  }
   root.dispose();
+  if (!scene || isClone) return;
+  for (const material of materials) {
+    if (materialStillInScene(scene, material)) continue;
+    releaseObjMtlMaterialTextures(material);
+  }
 }
 
 function meshesOf(root) {
@@ -289,15 +321,16 @@ export function applyFlatShading(root) {
       const a = indices[i] * 3;
       const b = indices[i + 1] * 3;
       const c = indices[i + 2] * 3;
-      const ax = positions[b] - positions[a];
-      const ay = positions[b + 1] - positions[a + 1];
-      const az = positions[b + 2] - positions[a + 2];
-      const bx = positions[c] - positions[a];
-      const by = positions[c + 1] - positions[a + 1];
-      const bz = positions[c + 2] - positions[a + 2];
-      let nx = ay * bz - az * by;
-      let ny = az * bx - ax * bz;
-      let nz = ax * by - ay * bx;
+      // computeNormals / VertexData.ComputeNormals と同じく、第2頂点基準の外積にする
+      const p1x = positions[a] - positions[b];
+      const p1y = positions[a + 1] - positions[b + 1];
+      const p1z = positions[a + 2] - positions[b + 2];
+      const p3x = positions[c] - positions[b];
+      const p3y = positions[c + 1] - positions[b + 1];
+      const p3z = positions[c + 2] - positions[b + 2];
+      let nx = p1y * p3z - p1z * p3y;
+      let ny = p1z * p3x - p1x * p3z;
+      let nz = p1x * p3y - p1y * p3x;
       let len = Math.hypot(nx, ny, nz) || 1;
       nx /= len;
       ny /= len;

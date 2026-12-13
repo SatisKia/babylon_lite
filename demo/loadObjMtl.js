@@ -1,5 +1,5 @@
-import { addToScene, createMeshFromData, createStandardMaterial, createTransformNode, loadTexture2D, markMaterialUboDirty, resizeMeshGeometry, setStandardEmissiveTexture, updateMeshNormals } from "@babylonjs/lite";
-import { asRgb, bindNode, childMeshes, computeNormals, removeShadowCaster, useRightHandedSystem } from "./common.js";
+import { addToScene, createMeshFromData, createStandardMaterial, createTransformNode, loadTexture2D, markMaterialUboDirty, releaseTexture, resizeMeshGeometry, setStandardEmissiveTexture, updateMeshNormals } from "@babylonjs/lite";
+import { asRgb, bindNode, childMeshes, computeNormals, nextObjMtlInstanceId, removeShadowCaster, useRightHandedSystem } from "./common.js";
 
 function parseFace(token) {
   const [v, vt, vn] = token.split("/");
@@ -109,7 +109,8 @@ export async function loadObjMtl(scene, basePath, modelName) {
   }
   const engine = scene.surface.engine;
   const root = bindNode(scene, createTransformNode(`${modelName}_root`));
-  root.metadata.objMtlSourceUniqueId = root.metadata.uniqueId = ++loadObjMtl._id;
+  const uid = nextObjMtlInstanceId();
+  root.metadata.objMtlSourceUniqueId = root.metadata.uniqueId = uid;
   for (const group of parsed.groups) {
     const positions = [];
     const uvs = [];
@@ -177,12 +178,43 @@ export async function loadObjMtl(scene, basePath, modelName) {
   addToScene(scene, root);
   return root;
 }
-loadObjMtl._id = 1;
+function releaseObjMtlMaterialTextures(material) {
+  if (material.diffuseTexture) {
+    releaseTexture(material.diffuseTexture);
+    material.diffuseTexture = null;
+  }
+  if (material.emissiveTexture) {
+    releaseTexture(material.emissiveTexture);
+    material.emissiveTexture = null;
+  }
+}
+
+function materialStillInScene(scene, material) {
+  for (const mesh of scene.meshes) {
+    if (mesh.material === material) return true;
+  }
+  return false;
+}
 
 export function disposeObjMtlRoot(root, light) {
   if (!root || root.isDisposed?.()) return;
   if (light) removeShadowCaster(light, root);
+  const scene = root.metadata?._scene;
+  const sourceId = root.metadata?.objMtlSourceUniqueId;
+  const uid = root.metadata?.uniqueId;
+  const isClone = sourceId != null && uid != null && uid !== sourceId;
+  const materials = new Set();
+  if (scene && !isClone) {
+    for (const mesh of meshesOf(root)) {
+      if (mesh.material) materials.add(mesh.material);
+    }
+  }
   root.dispose();
+  if (!scene || isClone) return;
+  for (const material of materials) {
+    if (materialStillInScene(scene, material)) continue;
+    releaseObjMtlMaterialTextures(material);
+  }
 }
 
 function meshesOf(root) {

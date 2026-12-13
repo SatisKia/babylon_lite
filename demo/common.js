@@ -171,6 +171,12 @@ export function childMeshes(root) {
   return out;
 }
 
+// loadObjMtlがルートに付けるobjMtlSourceUniqueId用。cloneではuniqueIdだけ増やす
+let objMtlInstanceId = 0;
+export function nextObjMtlInstanceId() {
+  return ++objMtlInstanceId;
+}
+
 // TransformNodeとMeshのgetClassName、getChildMeshes、setParent、setEnabled、computeWorldMatrix、clone、disposeを足す
 export function bindNode(scene, node) {
   if (!node || node.metadata?._bound) return node;
@@ -197,6 +203,7 @@ export function bindNode(scene, node) {
     const copy = cloneTransformNode(node);
     const bindTree = (current) => {
       current.metadata = { ...(current.metadata || {}), _bound: false };
+      if (current.metadata.objMtlSourceUniqueId != null) current.metadata.uniqueId = nextObjMtlInstanceId();
       bindNode(scene, current);
       for (const child of current.children || []) bindTree(child);
     };

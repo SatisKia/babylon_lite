@@ -1542,11 +1542,26 @@ Babylon Lite
 export function disposeObjMtlRoot(root, light) {
   if (!root || root.isDisposed?.()) return;
   if (light) removeShadowCaster(light, root);
+  const scene = root.metadata?._scene;
+  const sourceId = root.metadata?.objMtlSourceUniqueId;
+  const uid = root.metadata?.uniqueId;
+  const isClone = sourceId != null && uid != null && uid !== sourceId;
+  const materials = new Set();
+  if (scene && !isClone) {
+    for (const mesh of meshesOf(root)) {
+      if (mesh.material) materials.add(mesh.material);
+    }
+  }
   root.dispose();
+  if (!scene || isClone) return;
+  for (const material of materials) {
+    if (materialStillInScene(scene, material)) continue;
+    releaseObjMtlMaterialTextures(material);
+  }
 }
 ```
 
-クローンかどうかでマテリアルを残す分岐は、Lite側にはありません。
+Liteも、`metadata.uniqueId`と`objMtlSourceUniqueId`が異なるときはクローンとみなし、マテリアルとテクスチャは残します。
 
 ### 床と影（demo/14.html、反射は未接続）
 
