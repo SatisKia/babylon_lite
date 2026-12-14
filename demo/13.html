@@ -12,9 +12,11 @@
 }
 </script>
 <script type="module">
-import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createLineSystem, createPcfDirectionalShadowGenerator, createPcfSpotlightShadowGenerator, createPointLight, createQuatFromRotationMat4, createSceneContext, createSpotLight, createTransformNode, invertMat4, multiplyMat4, registerScene, registerSceneWithShadowSupport, setFog } from "@babylonjs/lite";
+import { addToScene, createDirectionalLight, createEngine, createFreeCamera, createHemisphericLight, createKeyboardInput, createLineSystem, createPcfDirectionalShadowGenerator, createPcfSpotlightShadowGenerator, createPointLight, createPointerInput, createQuatFromRotationMat4, createSceneContext, createSpotLight, createTransformNode, disposeKeyboardInput, disposePointerInput, invertMat4, isKeyboardKeyDown, multiplyMat4, onSceneDispose, registerScene, registerSceneWithShadowSupport, resetPointerInput, setFog } from "@babylonjs/lite";
 import { applyDiffuse, applyDiffuseMapsFromUrls, applyKaBlendToDiffuse, applySmoothShading, convertMaterialsToLambert, loadObjMtl } from "./loadObjMtl.js";
 import { myRunRenderLoop, useRightHandedSystem, addShadowCaster, bindKeyboard, bindNode, bindPointer, lengthSquared, multiplyRowMajor, normalize3, rotationX, rotationY, rotationZ, toRadians, transformCoordinates } from "./common.js";
+
+const useEventListener = false;
 
 const useDirectionalLight = true;
 const usePointLight = false; // 点光源のシャドウマップはLiteに無い
@@ -237,18 +239,40 @@ const canvas2d = document.getElementById("fuga_canvas");
     console.error(e);
   }
 
-  const keys = bindKeyboard(canvas3d);
+  let keys;
+  let keyboard;
+  let pointer;
+  if (useEventListener) {
+    keys = bindKeyboard(canvas3d);
+  } else {
+    canvas3d.tabIndex = 0;
+    keyboard = createKeyboardInput(canvas3d);
+    pointer = createPointerInput(canvas3d);
+    onSceneDispose(scene, () => {
+      disposeKeyboardInput(keyboard);
+      disposePointerInput(pointer);
+    });
+  }
   canvas3d.focus({ preventScroll: true });
+  const isDown = useEventListener
+    ? (code) => keys.has(code)
+    : (code) => isKeyboardKeyDown(keyboard, code);
 
   if (!!light?.shadowGenerator) await registerSceneWithShadowSupport(scene);
   else await registerScene(scene);
   myRunRenderLoop(engine, () => (image_loaded ? 30/*フレーム*/ : 10/*フレーム*/), () => {
-    if (keys.has("ArrowUp")) lightY += LIGHT_STEP;
-    if (keys.has("ArrowDown")) lightY -= LIGHT_STEP;
-    if (keys.has("ArrowLeft")) lightX -= useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
-    if (keys.has("ArrowRight")) lightX += useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
-    if (keys.has("KeyZ")) lightZ += LIGHT_STEP;
-    if (keys.has("KeyX")) lightZ -= LIGHT_STEP;
+    if (isDown("ArrowUp")) lightY += LIGHT_STEP;
+    if (isDown("ArrowDown")) lightY -= LIGHT_STEP;
+    if (isDown("ArrowLeft")) lightX -= useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
+    if (isDown("ArrowRight")) lightX += useRightHandedSystem ? LIGHT_STEP : -LIGHT_STEP;
+    if (isDown("KeyZ")) lightZ += LIGHT_STEP;
+    if (isDown("KeyX")) lightZ -= LIGHT_STEP;
+
+    if (!useEventListener && pointer.buttons & 1) {
+      rotateX += pointer.deltaY / 2.0;
+      rotateY += pointer.deltaX / 2.0;
+    }
+    if (!useEventListener) resetPointerInput(pointer);
 
     // 回転はimageのロード完了後に反映
     if (image_loaded) {
@@ -287,26 +311,28 @@ const canvas2d = document.getElementById("fuga_canvas");
     return true;
   });
 
-  let mouseDown = false;
-  let mouseX = 0;
-  let mouseY = 0;
-  bindPointer(canvas3d, {
-    down(e) {
-      mouseDown = true;
-      mouseX = e.clientX;
-      mouseY = e.clientY;
-    },
-    up() {
-      mouseDown = false;
-    },
-    move(e) {
-      if (!mouseDown) return;
-      rotateX += (e.clientY - mouseY) / 2.0;
-      rotateY += (e.clientX - mouseX) / 2.0;
-      mouseX = e.clientX;
-      mouseY = e.clientY;
-    },
-  });
+  if (useEventListener) {
+    let mouseDown = false;
+    let mouseX = 0;
+    let mouseY = 0;
+    bindPointer(canvas3d, {
+      down(e) {
+        mouseDown = true;
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+      },
+      up() {
+        mouseDown = false;
+      },
+      move(e) {
+        if (!mouseDown) return;
+        rotateX += (e.clientY - mouseY) / 2.0;
+        rotateY += (e.clientX - mouseX) / 2.0;
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+      },
+    });
+  }
 })();
 </script>
 <style type="text/css">

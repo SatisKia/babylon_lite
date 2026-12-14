@@ -1633,7 +1633,79 @@ lineMesh.parent = root;
 root.children.push(lineMesh);
 ```
 
-ポインタとキーは`bindPointer` / `bindKeyboard`です。ピボットの回転はdemo/12と同じ`rotZ*rotY*rotX`です。
+#### キーボードとポインタ
+
+`useEventListener`により、キーとポインタの取り方を切り替えます。矢印キーと`KeyZ` / `KeyX`でライト位置を動かし、ドラッグで`rotateX`と`rotateY`を変えます。ピボットの回転はdemo/12と同じ`rotZ*rotY*rotX`です。
+
+**`useEventListener=true`のとき**は、demo/12と同じ`common.js`の`bindKeyboard` / `bindPointer`です。`scene.onKeyboardObservable`と`scene.onPointerObservable`の置き換えに相当し、`bindKeyboard`が返す`event.code`の`Set`をフレーム内で参照し、ポインタは`clientX` / `clientY`の差分で回転します。
+
+Babylon Lite（`useEventListener=true`）
+
+```javascript
+const keys = bindKeyboard(canvas3d);
+canvas3d.focus({ preventScroll: true });
+const isDown = (code) => keys.has(code);
+
+myRunRenderLoop(engine, fps, () => {
+  if (isDown("ArrowUp")) lightY += LIGHT_STEP;
+  // ...
+  return true;
+});
+
+let mouseDown = false;
+let mouseX = 0;
+let mouseY = 0;
+bindPointer(canvas3d, {
+  down(e) {
+    mouseDown = true;
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  },
+  up() {
+    mouseDown = false;
+  },
+  move(e) {
+    if (!mouseDown) return;
+    rotateX += (e.clientY - mouseY) / 2.0;
+    rotateY += (e.clientX - mouseX) / 2.0;
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  },
+});
+```
+
+**`useEventListener=false`のとき**は、`@babylonjs/lite`の`createKeyboardInput`と`createPointerInput`を使います。カメラの`attachControl`とは別のオプトインAPIで、ポインタキャプチャやブラウザ既定動作の抑止は行いません。キーは`isKeyboardKeyDown(keyboard, "KeyW")`のように物理キーコード（`KeyboardEvent.code`）で読みます。ポインタの主ボタンはDOMと同じビットマスクで`pointer.buttons & 1`、移動量はフレーム間に蓄積された`pointer.deltaX` / `pointer.deltaY`です。フレームの末尾で`resetPointerInput(pointer)`を呼び、デルタだけをクリアします（押下状態は残ります）。
+
+Babylon Lite（`useEventListener=false`）
+
+```javascript
+import { createKeyboardInput, createPointerInput, disposeKeyboardInput, disposePointerInput, isKeyboardKeyDown, onSceneDispose, resetPointerInput } from "@babylonjs/lite";
+
+canvas3d.tabIndex = 0;
+const keyboard = createKeyboardInput(canvas3d);
+const pointer = createPointerInput(canvas3d);
+onSceneDispose(scene, () => {
+  disposeKeyboardInput(keyboard);
+  disposePointerInput(pointer);
+});
+canvas3d.focus({ preventScroll: true });
+const isDown = (code) => isKeyboardKeyDown(keyboard, code);
+
+myRunRenderLoop(engine, fps, () => {
+  if (isDown("ArrowUp")) lightY += LIGHT_STEP;
+  if (isDown("ArrowDown")) lightY -= LIGHT_STEP;
+  // KeyZ / KeyX、ピボット回転、ライト追従、2DオーバレイはbindKeyboard版と同じ
+
+  if (pointer.buttons & 1) {
+    rotateX += pointer.deltaY / 2.0;
+    rotateY += pointer.deltaX / 2.0;
+  }
+  resetPointerInput(pointer);
+  return true;
+});
+```
+
+ヘルパーを破棄する場合は`disposeKeyboardInput` / `disposePointerInput`を任意の場所で使うか、上のコードのように終了時にヘルパーが破棄されるように`onSceneDispose`へ登録します。
 
 ### demo/13stereo.html
 
