@@ -1648,7 +1648,7 @@ const isDown = (code) => keys.has(code);
 
 myRunRenderLoop(engine, fps, () => {
   if (isDown("ArrowUp")) lightY += LIGHT_STEP;
-  // ...
+      :
   return true;
 });
 
