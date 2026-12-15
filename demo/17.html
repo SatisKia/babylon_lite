@@ -109,8 +109,8 @@ const canvas2d = document.getElementById("fuga_canvas");
     fStopVal = Math.min(Math.max(fStopVal, 1.2), 32);
     // レンズ径を少し上げるとCoCが大きくなり、手前のボケの差が見えやすい
     const lensSize = 70; // 旧pipeline.depthOfField.lensSize。ライブDOF未接続
-    void fStopVal;
-    void lensSize;
+    void fStopVal; // 参照したことにして警告を抑える
+    void lensSize; // 参照したことにして警告を抑える
 
     angle += useRightHandedSystem ? 0.012 : -0.012;
     const rotX = camera_x * Math.cos(angle) - camera_z * Math.sin(angle);

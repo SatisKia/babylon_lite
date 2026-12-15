@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script type="module">
+import { addMeshesToTask, addTaskAfter, addToScene, createCustomPostProcessTask, createEngine, createFreeCamera, createLinearDepthMaterial, createPlane, createQuatFromRotationMat4, createRenderTarget, createRenderTask, createSceneContext, createStandardMaterial, loadTexture2D, registerScene, setMeshVisible, setStandardEmissiveTexture } from "@babylonjs/lite";
+import { myRunRenderLoop, useRightHandedSystem, bindKeyboard } from "./common.js";
+
+const FRAME_PER_SECOND = 30/*フレーム*/;
+
+let focusDepth = 0.2;
+let focusRange = 0.8;
+let maxBlur = 0.005;
+const fogFar = 20.0;
+
+const canvas3d = document.getElementById("hoge_canvas");
+const canvas2d = document.getElementById("fuga_canvas");
+
+(async () => {
+  const engine = await createEngine(canvas3d);
+  const surface = engine; // Babylon LiteではEngineContextはSurfaceContextを拡張している。engineは、単一キャンバス運用では「エンジン」であると同時に「プライマリ表面（surface）」でもある
+
+  const scene = createSceneContext(engine);
+  scene.clearColor = { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+  const camera_x = 0.0;
+  const camera_y = 3.0;
+  const camera_z = 6.0;
+  const camera = createFreeCamera({ x: camera_x, y: camera_y, z: camera_z }, { x: 0.0, y: 0.0, z: 0.0 });
+  camera.name = "cam";
+  camera.nearPlane = 0.1;
+  camera.farPlane = 100.0;
+  camera.fov = Math.PI / 4.0; // 45deg
+  scene.camera = camera;
+  scene.activeCamera = camera;
+  addToScene(scene, camera);
+
+  const DEPTH_EXTRA_WGSL = `@group(0)@binding(2)var depthSamplerTex:texture_2d<f32>;`;
+  const DEF_UNIFORM_WGSL = `struct DofParams {
+      cameraNear: f32,
+      cameraFar: f32,
+      fogFar: f32,
+      focusDepth: f32,
+      focusRange: f32,
+      maxBlur: f32,
+      _pad0: f32,
+    }
+    @group(0)@binding(3)var<uniform>dofParams:DofParams;`;
+  // Three.js 17glsl / Babylon.js 17glslのDOFフラグメント相当（線形深度プリパス版）
+  const DOF_FRAGMENT_WGSL = `fn applyPostProcess(color: vec4f, uv: vec2f) -> vec4f {
+    let fragCoordZ = textureSample(depthSamplerTex, sourceSampler, uv).r;
+    let viewZ = mix(dofParams.cameraNear, dofParams.cameraFar, fragCoordZ);
+    let depthNorm = clamp(abs(viewZ) / dofParams.fogFar, 0.0, 1.0);
+
+    let blur = abs(depthNorm - dofParams.focusDepth) / dofParams.focusRange;
+    let amount = clamp(blur, 0.0, 1.0) * dofParams.maxBlur;
+
+    var accum = vec4f(0.0);
+    var total = 0.0;
+    for (var dx: i32 = -1; dx <= 1; dx++) {
+      for (var dy: i32 = -1; dy <= 1; dy++) {
+        let offset = vec2f(f32(dx), f32(dy)) * amount;
+        accum += samplePostProcessSource(uv + offset);
+        total += 1.0;
+      }
+    }
+    return vec4f(accum.rgb / total, 1.0);
+  }`;
+
+  const mainTask = scene.defaultRenderTask;
+  const mainConfig = mainTask.config;
+  const colorSource = createRenderTarget({
+    lbl: "dof-scene-color",
+    format: surface.format ?? "bgra8unorm",
+    samples: 1,
+    size: surface,
+  });
+  const multisampled = (mainConfig.rt._descriptor.samples ?? 1) > 1;
+  if (multisampled) {
+    mainConfig.rst = colorSource;
+  } else {
+    mainConfig.rt = colorSource;
+  }
+
+  const depthMat = createLinearDepthMaterial({
+    near: camera.nearPlane,
+    far: camera.farPlane,
+    name: "dofLinearDepth",
+  });
+  // addMeshesToTaskのmaterial差し替えは、当該ShaderMaterialがシーンで一度ビルド済みである必要がある
+  const depthMatBuildPrim = createPlane(engine, { width: 0.001, height: 0.001 });
+  depthMatBuildPrim.name = "dof-depth-mat-build-prim";
+  depthMatBuildPrim.material = depthMat;
+  setMeshVisible(depthMatBuildPrim, false);
+  addToScene(scene, depthMatBuildPrim);
+
+  const depthRT = createRenderTarget({
+    lbl: "dof-depth",
+    format: "rgba8unorm",
+    samples: 1,
+    size: surface,
+  });
+
+  const depthTask = createRenderTask(
+    {
+      name: "dof-depth-prepass",
+      rt: depthRT,
+      clr: true,
+      clrColor: { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+      cam: camera,
+      autoMirror: false,
+    },
+    engine,
+    scene,
+  );
+
+  const dofTask = createCustomPostProcessTask(
+    {
+      name: "dof-wgsl",
+      sourceTexture: colorSource,
+      targetTexture: surface.scRT,
+      sourceSamplingMode: "linear",
+      extraTextures: [depthRT],
+      extraTextureWGSL: DEPTH_EXTRA_WGSL,
+      uniformWGSL: DEF_UNIFORM_WGSL,
+      uniformByteLength: 32,
+      fragmentWGSL: DOF_FRAGMENT_WGSL,
+      writeUniforms(data) {
+        data[0] = camera.nearPlane;
+        data[1] = camera.farPlane;
+        data[2] = fogFar;
+        data[3] = focusDepth;
+        data[4] = focusRange;
+        data[5] = maxBlur;
+        data[6] = 0.0;
+        data[7] = 0.0;
+      },
+    },
+    engine,
+    scene,
+  );
+
+  addTaskAfter(scene, depthTask, mainTask);
+  addTaskAfter(scene, dofTask, depthTask);
+
+  const planeTex = await loadTexture2D(engine, "texture/sample2.png", {
+    mipMaps: true,
+    addressModeU: "clamp-to-edge",
+    addressModeV: "clamp-to-edge",
+    minFilter: "nearest",
+    magFilter: "nearest",
+    invertY: false,
+  });
+  planeTex.uScale = -1;
+  planeTex.uOffset = 1;
+  planeTex.vScale = -1;
+  planeTex.vOffset = 1;
+  const planeMaterial = createStandardMaterial();
+  planeMaterial.name = "billboardMaterial";
+  planeMaterial.diffuseTexture = planeTex;
+  planeMaterial.diffuseColor = [1.0, 1.0, 1.0];
+  planeMaterial.emissiveColor = [1.0, 1.0, 1.0];
+  setStandardEmissiveTexture(planeMaterial, planeTex);
+  planeMaterial.specularColor = [0.0, 0.0, 0.0];
+  planeMaterial.disableLighting = true;
+  planeMaterial.alphaCutOff = 0.2;
+  planeMaterial.backFaceCulling = false;
+
+  const planes = [];
+  for (let z = -10.0; z <= 10.0; z += 2.0) {
+    for (let x = -10.0; x <= 10.0; x += 2.0) {
+      const quad = createPlane(engine, { width: 1, height: 1 });
+      quad.name = "bb";
+      quad.position.set(x, 0.0, z);
+      quad.material = planeMaterial;
+      addToScene(scene, quad);
+      planes.push(quad);
+    }
+  }
+
+  addMeshesToTask(depthTask, planes, { material: depthMat });
+
+  let angle = 0.0;
+
+  const keys = bindKeyboard(canvas3d);
+  canvas3d.focus({ preventScroll: true });
+
+  await registerScene(scene);
+  myRunRenderLoop(engine, FRAME_PER_SECOND, () => {
+    if (keys.has("ArrowUp")) focusDepth += 0.01;
+    if (keys.has("ArrowDown")) focusDepth -= 0.01;
+    if (keys.has("ArrowLeft")) focusRange -= 0.01;
+    if (keys.has("ArrowRight")) focusRange += 0.01;
+    if (keys.has("KeyZ")) maxBlur -= 0.001;
+    if (keys.has("KeyX")) maxBlur += 0.001;
+    focusDepth = Math.min(Math.max(focusDepth, 0.0), 1.0);
+    focusRange = Math.min(Math.max(focusRange, 0.001), 1.0);
+    maxBlur = Math.max(0.0, maxBlur);
+    dofTask.updateUniforms();
+
+    angle += useRightHandedSystem ? 0.012 : -0.012;
+    const rotX = camera_x * Math.cos(angle) - camera_z * Math.sin(angle);
+    const rotZ = camera_z * Math.cos(angle) + camera_x * Math.sin(angle);
+    camera.position.set(rotX, camera_y, rotZ);
+    camera.target.set(0.0, 0.0, 0.0);
+
+    const billboard = createQuatFromRotationMat4(camera.worldMatrix);
+    for (const plane of planes) {
+      plane.rotationQuaternion.set(billboard.x, billboard.y, billboard.z, billboard.w);
+    }
+
+    const context = canvas2d.getContext("2d");
+    context.clearRect(0, 0, canvas2d.width, canvas2d.height);
+    context.font = "24px 'MS Gothic', sans-serif";
+    context.fillStyle = "rgb(255, 0, 255)";
+    context.fillText("focusDepth " + focusDepth.toFixed(2), 0, 24);
+    context.fillText("focusRange " + focusRange.toFixed(2), 0, 48);
+    context.fillText("maxBlur " + maxBlur.toFixed(4), 0, 72);
+
+    return true;
+  });
+})();
+</script>
+</head>
+<style type="text/css">
+#hoge_canvas:focus,
+#hoge_canvas:focus-visible {
+  outline: none;
+}
+</style>
+<body>
+<div align="center">
+  <div style="position:relative">
+    <canvas id="hoge_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); width:640px; height:480px"></canvas>
+    <canvas id="fuga_canvas" style="position:absolute; left:50%; transform:translate(-50%, 0); pointer-events:none" width="640" height="480"></canvas>
+  </div>
+</div>
+</body>
+</html>
