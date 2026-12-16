@@ -134,7 +134,7 @@ npm install
 npm start
 ```
 
-## シーンの形
+## 初期化から描画までの流れ
 
 各HTMLは次の順です。
 
@@ -227,8 +227,8 @@ PBRは出力時にガンマエンコードし、露出も掛けます。アル�
 
 - ライブの平面反射（`MirrorTexture`）。`enableMirroredMeshes`は負スケールの巻き順であり、反射テクスチャではありません。
 - 被写界深度（組み込み）。`createDepthOfFieldPostProcessTask`はサンプルできる深度ターゲットが必要で、既定の`depth24plus`は色として読めません。`demo/17.html`はこの理由でボケ未接続のままです。カスタムWGSLで同等のDOFを組む例は`demo/17wgsl.html`（下の節）です。
-- `GreasedLine`の太さと、距離で色が変わるGLSL。線は`createLines`の1pxです。
-- カスタムGLSLを使用したdemo/15glslとdemo/17glslは削除。LiteのシェーダはWGSL（WebGPU Shading Language）です。
+- `GreasedLine`の太さ。線は`createLineSystem`の1pxです。距離で色が変わるワイヤーフレーム（Babylon.jsの`WireframeGradientPlugin`相当）は`demo/13.html`では未接続で、カスタムWGSLの例は`demo/13wgsl.html`（下の節）です。
+- カスタムGLSLを使用したdemo/15glslは削除
 
 次はLiteに1対1のAPIがありませんが、`HTMLAudioElement`で実現しています。
 
@@ -399,7 +399,7 @@ Babylon Liteに`Sound`は無いので、`BabylonLiteAudio`が`HTMLAudioElement`�
 
 同名が無いため、この文書の対比からは外しています。
 
-- Liteのみ: `demo/13stereo.html`、`demo/15wgsl.html`、`demo/16model.html`、`demo/16model_stereo.html`、`demo/17wgsl.html`、`game/babylonLiteGamepad.js`、`game/babylonLiteAudio.js`、`demo/vite.config.js`、`game/vite.config.js`
+- Liteのみ: `demo/13stereo.html`、`demo/13wgsl.html`、`demo/15wgsl.html`、`demo/16model.html`、`demo/16model_stereo.html`、`demo/17wgsl.html`、`game/babylonLiteGamepad.js`、`game/babylonLiteAudio.js`、`demo/vite.config.js`、`game/vite.config.js`
 - Babylon.jsのみ: `demo/15glsl.html`、`demo/17glsl.html`、`game/babylonGamepad.js`
 
 `game/9.html`のゲームパッドと音声は、呼び出し側だけこの文書に入れています。実装ファイルの名前が違うためです。
@@ -1484,7 +1484,7 @@ bindPointer(canvas3d, {
 
 ### フォグ、ライト、影、ワイヤーフレーム（demo/13.html）
 
-ワイヤーフレーム表示、フォグ、平行光・点光源・スポットライト、平行光の影です。線は`createLines`で、GreasedLineの太さ、距離グラデーション、`useWireframeMaterial`の線幅は再現できず、常に1pxです。フォグは`setFog(scene,{mode:3, … })`（線形）です。影は平行光のPCFだけで、biasやフラスタムサイズは渡せず、点光源のシャドウマップとスポットのペンアンブラ用投影テクスチャは省略しています。品質定数（1×1、3×3、5×5）に対応するカーネルサイズはLite側の既定です。`useDirectionalLight=true`、点光源とスポットは`false`、`useWireframe=false`です。フラグの初期値は両版で同じです。
+ワイヤーフレーム表示、フォグ、平行光・点光源・スポットライト、平行光の影です。線は`createLineSystem`で、GreasedLineの太さと`useWireframeMaterial`の線幅は再現できず、常に1pxです。`useWireframeGradient`の距離グラデーションはこのHTMLでは未接続です（WGSL版は`demo/13wgsl.html`の節）。フォグは`setFog(scene,{mode:3, … })`（線形）です。影は平行光のPCFだけで、biasやフラスタムサイズは渡せず、点光源のシャドウマップとスポットのペンアンブラ用投影テクスチャは省略しています。品質定数（1×1、3×3、5×5）に対応するカーネルサイズはLite側の既定です。`useDirectionalLight=true`、点光源とスポットは`false`、`useWireframe=false`です。フラグの初期値は両版で同じです。
 
 #### フォグとカメラ
 
@@ -1633,6 +1633,8 @@ lineMesh.parent = root;
 root.children.push(lineMesh);
 ```
 
+`useWireframeGradient=true`かつ`useWireframeMaterial=false`のとき、Babylon.jsはGreasedLineのマテリアルへ`WireframeGradientPlugin`を差し込みます。Liteで同じ見た目を出す例は**demo/13wgsl.html**です。
+
 #### キーボードとポインタ
 
 `useEventListener`により、キーとポインタの取り方を切り替えます。矢印キーと`KeyZ` / `KeyX`でライト位置を動かし、ドラッグで`rotateX`と`rotateY`を変えます。ピボットの回転はdemo/12と同じ`rotZ*rotY*rotX`です。
@@ -1706,6 +1708,124 @@ myRunRenderLoop(engine, fps, () => {
 ```
 
 ヘルパーを破棄する場合は`disposeKeyboardInput` / `disposePointerInput`を任意の場所で使うか、上のコードのように終了時にヘルパーが破棄されるように`onSceneDispose`へ登録します。
+
+### demo/13wgsl.html（`demo/13.html`へカスタムWGSLでワイヤーフレームグラデーションを接続）
+
+`demo/13.html`は`useWireframe=false`のまま、ワイヤーフレームの距離グラデーションも省略しています。`demo/13wgsl.html`は同じシーン（フォグ・ライト・影・OBJ）で、`useWireframe=true`と`useWireframeGradient=true`を前提に、Babylon.js版`babylon/demo/13.html`の**`WireframeGradientPlugin`（GreasedLine向けカスタムGLSL）**に近い見た目を、Liteの**`createShaderMaterial`＋`createLineSystem`**で実装した派生です。
+
+GreasedLineの可変線幅や`useWireframeSizeAttenuation`は依然として再現できず、線は1pxの`line-list`です。`useWireframeMaterial=true`のときはBabylon.js版と同様にグラデーションは使わず単色線になります。
+
+描画の流れは次のとおりです。
+
+1. メッシュの辺を`meshEdgeLinesInRootLocal`で根ローカルに集め、元メッシュを非表示にする（`13.html`と同じ）。
+2. `createShaderMaterial`で`topology: "line-list"`のワイヤーフレーム用マテリアルを1つ作り、全モデルの`createLineSystem`で共有する。
+3. 頂点で距離メトリック（カメラ距離またはビュー深度）を`wireMetric`として渡し、フラグメントで`WIREFRAME_NEAR`〜`WIREFRAME_FAR`の間を`sRGB`のまま`mix`する。
+
+フレームグラフの追加や`registerScene`前後の特別な手順はありません（`demo/17wgsl.html`のDOFとは別系統のカスタムシェーダです）。
+
+#### import の追加（`13.html`との差分）
+
+```javascript
+import { … , createLineSystem, createShaderMaterial, … } from "@babylonjs/lite";
+```
+
+#### カスタムWGSLの置き場所（文字列定数）
+
+LiteではGLSLの`MaterialPluginBase.getCustomCode`や`Effect.ShadersStore`は使いません。`createShaderMaterial`の`vertexSource` / `fragmentSource`に、次の2定数を渡します（`13wgsl.html`と同名）。
+
+|定数|役割|
+|---|---|
+|`WIREFRAME_GRADIENT_VERTEX_WGSL`|`wireMetric`を頂点からフラグメントへ渡す。`shaderSystem.world` / `view` / `viewProjection` / `cameraPosition`を使用|
+|`WIREFRAME_GRADIENT_FRAGMENT_WGSL`|`uWfNear` / `uWfFar`と`uWfNearColor` / `uWfFarColor`でグラデーション色を出す|
+
+`defines`でコンパイル時定数を渡します（Babylon.js版の`WIREFRAME_METRIC_DISTANCE` / `WIREFRAME_METRIC_VIEW_Z_NEGATE`に相当）。
+
+|define|意味|
+|---|---|
+|`WIREFRAME_METRIC_DISTANCE`|`useDistance`（`true`=カメラ距離、`false`=ビュー深度）|
+|`WIREFRAME_METRIC_VIEW_Z_NEGATE`|`useRightHandedSystem`（右手系ビルド時にビュー深度の符号を反転）|
+
+フラグメントの骨格（`13wgsl.html`と同じ）です。
+
+```wgsl
+let span = max(shaderUniforms.uWfFar - shaderUniforms.uWfNear, 0.0001);
+let wt = clamp((input.wireMetric - shaderUniforms.uWfNear) / span, 0.0, 1.0);
+let gradSrgb = mix(shaderUniforms.uWfNearColor, shaderUniforms.uWfFarColor, wt);
+return vec4<f32>(gradSrgb, 1.0);
+```
+
+色定数`WIREFRAME_NEAR_SRGB` / `WIREFRAME_FAR_SRGB`と範囲`WIREFRAME_NEAR` / `WIREFRAME_FAR`は、Babylon.js版・`13.html`のコメントどおりd2js版と揃えた値です。
+
+#### ワイヤーフレーム用マテリアルの作成
+
+```javascript
+function createWireframeGradientLineMaterial(byDistance) {
+  return createShaderMaterial({
+    name: "WireframeGradientLine",
+    vertexSource: WIREFRAME_GRADIENT_VERTEX_WGSL,
+    fragmentSource: WIREFRAME_GRADIENT_FRAGMENT_WGSL,
+    attributes: ["position"],
+    uniforms: [
+      "world",
+      "view",
+      "viewProjection",
+      "cameraPosition",
+      { name: "uWfNearColor", type: "vec3<f32>", defaultValue: WIREFRAME_NEAR_SRGB },
+      { name: "uWfFarColor", type: "vec3<f32>", defaultValue: WIREFRAME_FAR_SRGB },
+      { name: "uWfNear", type: "f32", defaultValue: WIREFRAME_NEAR },
+      { name: "uWfFar", type: "f32", defaultValue: WIREFRAME_FAR },
+    ],
+    defines: {
+      WIREFRAME_METRIC_DISTANCE: byDistance,
+      WIREFRAME_METRIC_VIEW_Z_NEGATE: useRightHandedSystem,
+    },
+    topology: "line-list",
+    backFaceCulling: false,
+    depthWrite: true,
+    depthCompare: "greater-equal",
+  });
+}
+```
+
+#### `applyWireframe`の分岐（`13.html`に無いブロック）
+
+`13.html`は常に単色の`createLineSystem`です。`13wgsl.html`では次のとおり差し替えます。
+
+```javascript
+if (useWireframeGradient && !useWireframeMaterial) {
+  lineMesh = createLineSystem(engine, {
+    name: `${name}_wire`,
+    lines: allLines,
+    material: wireframeGradientMaterial(), // createWireframeGradientLineMaterial(useDistance)を1回だけ実行する
+  });
+} else {
+  const color = useWireframeMaterial
+    ? { r: WIREFRAME_GRAY, g: WIREFRAME_GRAY, b: WIREFRAME_GRAY, a: 1.0 }
+    : { r: WIREFRAME_NEAR_SRGB[0], g: WIREFRAME_NEAR_SRGB[1], b: WIREFRAME_NEAR_SRGB[2], a: 1.0 };
+  lineMesh = createLineSystem(engine, { name: `${name}_wire`, lines: allLines, color });
+}
+```
+
+#### `13.html`との主な差
+
+|項目|`13.html`|`13wgsl.html`|
+|---|---|---|
+|既定|`useWireframe=false`、`useWireframeGradient=false`|`useWireframe=true`、`useWireframeGradient=true`|
+|距離グラデーション|未接続（単色線のみ）|`createShaderMaterial`のカスタムWGSL|
+|フレームグラフ|変更なし|変更なし|
+
+#### `babylon/demo/13.html`との対比（カスタムグラデーションの接続）
+
+Babylon.js版は`CreateGreasedLine`の**GreasedLineマテリアル**へ`WireframeGradientPlugin`を`MaterialPluginBase`で差し込み、頂点／フラグメントのスニペットをGLSLとして合成します。ライティングは切り、最終色は`sRGB`のまま`grlFinalColor`へ書きます。
+
+Babylon Lite版は**専用の`ShaderMaterial`を線メッシュに直接付ける**形です。メトリックの計算式・ユニフォーム名（`uWfNearColor`など）・`mix`の区間は同系で、GreasedLineのパイプラインではなく`line-list`用の頂点／フラグメントWGSLとして完結します。
+
+|対応関係|Babylon.js `13.html`|Babylon Lite `13wgsl.html`|
+|---|---|---|
+|グラデーション接続|`applyWireframeGradientToGreasedLine`|`createWireframeGradientLineMaterial`＋`createLineSystem({ material })`|
+|シェーダ差し込み|`WireframeGradientPlugin.getCustomCode`|`createShaderMaterial({ vertexSource, fragmentSource })`|
+|メトリック切替|define `WIREFRAME_METRIC_*`|`defines: { WIREFRAME_METRIC_* }`|
+|線の表現|GreasedLine（幅はオプション可）|`createLineSystem`（1px）|
 
 ### demo/13stereo.html
 
