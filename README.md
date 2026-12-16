@@ -1711,7 +1711,7 @@ myRunRenderLoop(engine, fps, () => {
 
 ### demo/13wgsl.html（`demo/13.html`へカスタムWGSLでワイヤーフレームグラデーションを接続）
 
-`demo/13.html`は`useWireframe=false`のまま、ワイヤーフレームの距離グラデーションも省略しています。`demo/13wgsl.html`は同じシーン（フォグ・ライト・影・OBJ）で、`useWireframe=true`と`useWireframeGradient=true`を前提に、Babylon.js版`babylon/demo/13.html`の**`WireframeGradientPlugin`（GreasedLine向けカスタムGLSL）**に近い見た目を、Liteの**`createShaderMaterial`＋`createLineSystem`**で実装した派生です。
+`demo/13.html`は`useWireframe=false`のまま、ワイヤーフレームの距離グラデーションも省略しています。`demo/13wgsl.html`は同じシーン（フォグ・ライト・影・OBJ）で、`useWireframe=true`と`useWireframeGradient=true`を前提に、Babylon.js版`babylon/demo/13.html`の`WireframeGradientPlugin`（GreasedLine向けカスタムGLSL）に近い見た目を、Liteの`createShaderMaterial`＋`createLineSystem`で実装した派生です。
 
 GreasedLineの可変線幅や`useWireframeSizeAttenuation`は依然として再現できず、線は1pxの`line-list`です。`useWireframeMaterial=true`のときはBabylon.js版と同様にグラデーションは使わず単色線になります。
 
