@@ -59,7 +59,7 @@ const WIREFRAME_GRADIENT_FRAGMENT_WGSL = `struct VertexOutput{
   }`;
 
 function createWireframeGradientLineMaterial(byDistance) {
-  return createShaderMaterial({
+  const material = createShaderMaterial({
     name: "WireframeGradientLine",
     vertexSource: WIREFRAME_GRADIENT_VERTEX_WGSL,
     fragmentSource: WIREFRAME_GRADIENT_FRAGMENT_WGSL,
@@ -99,6 +99,14 @@ function createWireframeGradientLineMaterial(byDistance) {
     depthWrite: true,
     depthCompare: "greater-equal",
   });
+  // createLineSystemは頂点カラー有無とmaterial.useVertexColorの一致を検証する（#619）
+  Object.assign(material, {
+    useVertexColor: false,
+    useVertexAlpha: true,
+    useThinInstances: false,
+    useThinInstanceColors: false,
+  });
+  return material;
 }
 
 const MODEL_DIR = "./model/";

@@ -1760,7 +1760,7 @@ return vec4<f32>(gradSrgb, 1.0);
 
 ```javascript
 function createWireframeGradientLineMaterial(byDistance) {
-  return createShaderMaterial({
+  const material = createShaderMaterial({
     name: "WireframeGradientLine",
     vertexSource: WIREFRAME_GRADIENT_VERTEX_WGSL,
     fragmentSource: WIREFRAME_GRADIENT_FRAGMENT_WGSL,
@@ -1784,8 +1784,18 @@ function createWireframeGradientLineMaterial(byDistance) {
     depthWrite: true,
     depthCompare: "greater-equal",
   });
+  // createLineSystemは頂点カラー有無とmaterial.useVertexColorの一致を検証する（#619）
+  Object.assign(material, {
+    useVertexColor: false,
+    useVertexAlpha: true,
+    useThinInstances: false,
+    useThinInstanceColors: false,
+  });
+  return material;
 }
 ```
+
+`createShaderMaterial`だけでは`useVertexColor`が未設定のままなので、`createLineSystem({ material })`で#619になります。`createLineMaterial`と同様のフラグを付けます。
 
 #### `applyWireframe`の分岐（`13.html`に無いブロック）
 
