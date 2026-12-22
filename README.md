@@ -12,10 +12,6 @@
 
 # 概要
 
-## Viteを導入する
-
-Babylon.jsは、各HTMLのimport mapが`@babylonjs/core`を`./node_modules/@babylonjs/core/`へ向けるので、`npx serve`で配信できます。それに対して、Babylon Liteの各HTMLは、`<script type="module">`で`@babylonjs/lite`をimportします。ブラウザのモジュールローダは、このパッケージ名も、パッケージ内部の`#coordinate-system`（Nodeのpackage imports）も解決できません。Viteの開発サーバは`node_modules`から依存を解決し、importを`/node_modules/.vite/deps/@babylonjs_lite.js`へ書き換えます。右手系は実行時フラグではなく解決条件`babylon-lite-rh`なので、切り替えもViteの`resolve.conditions`で行います。`vite build`は同じ解決でフォルダ内のHTMLをまとめ、付録のexe化に渡します。
-
 ## Viteのインストールと設定
 
 `babylon_lite/demo`と`babylon_lite/game`は、それぞれ独立したnpmパッケージです。依存関係は各フォルダで入れます。
@@ -55,7 +51,7 @@ export default defineConfig({
 - `input`は、そのフォルダの`*.html`をすべてビルド対象にします。キーは拡張子を除いたファイル名（`2.html`なら`2`）です。HTMLを追加すると、次回の起動とビルドから自動で含まれます。
 - `server.port`は開発サーバのポートです。URLは`http://localhost:5173/2.html`のように、ファイル名に`.html`が付きます。
 - `build.rollupOptions.input`は`npm run build`用です。複数ページを1つのViteプロジェクトにまとめるために、検出したHTMLをそのまま渡しています。
-- 右手系にするときは`resolve.conditions`へ`babylon-lite-rh`を足します。手順は「座標系と行列」です。
+- 右手系にするときは`resolve.conditions`へ`babylon-lite-rh`を足します。手順は「座標系と行列」節にあります。
 
 ## 起動
 
@@ -71,68 +67,6 @@ export default defineConfig({
 Babylon.js版のURLは、ファイル名から拡張子を取り除いたものになります。
 
 Babylon Lite版の実行にはWebGPU対応ブラウザが必要です。WebGLへのフォールバックはありません。
-
-## 参考：Viteを新規導入する場合
-
-前提はNode.js 18以上とnpmです。Vite 6はこの範囲で動きます。
-
-### 1. 対象フォルダでパッケージを作る
-
-HTMLを置くフォルダで次のように実行します。
-
-```powershell
-npm init -y
-npm install -D vite@^6.4.1
-npm install @babylonjs/lite@1.42.0
-```
-
-`devDependencies`に`vite`、`dependencies`に`@babylonjs/lite`が入りました。
-
-`package.json`の`scripts`を次にします。
-
-```json
-"scripts": {
-  "start": "vite",
-  "build": "vite build"
-}
-```
-
-### 2. `vite.config.js`を置く
-
-`package.json`と同じフォルダに「Viteのインストールと設定」節にある内容で`vite.config.js`を作ります。
-
-### 3. HTMLを置く
-
-HTMLのスクリプトは`type="module"`にします。
-
-```html
-<script type="module">
-import { createEngine } from "@babylonjs/lite";
-</script>
-```
-
-### 4. 起動とビルド
-
-```powershell
-npm start
-```
-
-開発サーバは`http://localhost:5173/2.html`等、ファイル名に`.html`が付きます。WebGPU対応のブラウザが必要です。
-
-本番用の出力は次のように実行します。成果物は`dist`に出力されます。
-
-```powershell
-npm run build
-```
-
-### 5. すでに設定があるフォルダ
-
-`package.json`と`vite.config.js`があるフォルダでは、依存関係の取得だけで足ります。
-
-```powershell
-npm install
-npm start
-```
 
 ## 初期化から描画までの流れ
 
@@ -168,12 +102,12 @@ Babylon.jsで用意されている基本オブジェクトがBabylon Liteには�
 
 ## 座標系と行列
 
-`common.js`の`useRightHandedSystem`は`false`（左手系）です。Liteの右手系は実行時フラグではなく、バンドラの解決条件`babylon-lite-rh`です。今のインストールは左手系ビルドのままです。メッシュの巻き順とライト方向の分岐はフラグに残してあります。
+`common.js`の`useRightHandedSystem`は`false`（左手系）です。Liteの右手系は実行時フラグではなく、バンドラの解決条件`babylon-lite-rh`です。今のインストールは左手系ビルドのままです。
 
 右手系でビルドするには、demoとgameの`vite.config.js`で、Viteが元から使う条件`defaultClientConditions`に`babylon-lite-rh`を足します。`defaultClientConditions`を残さないと、`module`や`browser`などの解決条件が落ちます。変更後は開発サーバを入れ直します。
 
 ```javascript
-import { defineConfig, defaultClientConditions } from "vite";
+import { … , defaultClientConditions } from "vite";
 
 export default defineConfig({
   root,
@@ -185,7 +119,7 @@ export default defineConfig({
 });
 ```
 
-この条件は`@babylonjs/lite`本体の座標系だけを右手系にします。OBJの巻き順、ライトのX符号、スプライトの`flipX`、自機のヨーは`useRightHandedSystem`を見ているので、demoとgameの`common.js`でこの値を`true`にします。
+この条件は`@babylonjs/lite`本体の座標系だけを右手系にします。OBJの巻き順、ライトのX符号、スプライトの`flipX`、自機のヨーは`useRightHandedSystem`独自グローバル変数を見ているので、demoとgameの`common.js`でこの値を`true`にします。
 
 - メッシュの姿勢は`multiplyRowMajor(rotationX(rx),multiplyRowMajor(rotationY(ry),rotationZ(rz)))`を`Float32Array`にして`createQuatFromRotationMat4`します。Babylon.jsの`rotX.multiply(rotY.multiply(rotZ))`と同じです。
 - シーンのピボット`rotZ.multiply(rotY.multiply(rotX))`は`multiplyRowMajor(rotZ,multiplyRowMajor(rotY,rotX))`です。
@@ -399,7 +333,7 @@ Babylon Liteに`Sound`は無いので、`BabylonLiteAudio`が`HTMLAudioElement`�
 
 同名が無いため、この文書の対比からは外しています。
 
-- Liteのみ: `demo/13stereo.html`、`demo/13wgsl.html`、`demo/15wgsl.html`、`demo/16model.html`、`demo/16model_stereo.html`、`demo/17wgsl.html`、`game/babylonLiteGamepad.js`、`game/babylonLiteAudio.js`、`demo/vite.config.js`、`game/vite.config.js`
+- Liteのみ: `demo/13stereo.html`、`demo/13wgsl.html`、`demo/16model.html`、`demo/16model_stereo.html`、`demo/17wgsl.html`、`game/babylonLiteGamepad.js`、`game/babylonLiteAudio.js`、`demo/vite.config.js`、`game/vite.config.js`
 - Babylon.jsのみ: `demo/15glsl.html`、`demo/17glsl.html`、`game/babylonGamepad.js`
 
 `game/9.html`のゲームパッドと音声は、呼び出し側だけこの文書に入れています。実装ファイルの名前が違うためです。
@@ -1719,7 +1653,7 @@ GreasedLineの可変線幅や`useWireframeSizeAttenuation`は依然として再�
 
 1. メッシュの辺を`meshEdgeLinesInRootLocal`で根ローカルに集め、元メッシュを非表示にする（`13.html`と同じ）。
 2. `createShaderMaterial`で`topology: "line-list"`のワイヤーフレーム用マテリアルを1つ作り、全モデルの`createLineSystem`で共有する。
-3. 頂点で距離メトリック（カメラ距離またはビュー深度）を`wireMetric`として渡し、フラグメントで`WIREFRAME_NEAR`〜`WIREFRAME_FAR`の間を`sRGB`のまま`mix`する。
+3. 頂点で距離メトリック（カメラ距離またはビュー深度）を`wireMetric`として渡し、フラグメントで`WIREFRAME_NEAR`～`WIREFRAME_FAR`の間を`sRGB`のまま`mix`する。
 
 フレームグラフの追加や`registerScene`前後の特別な手順はありません（`demo/17wgsl.html`のDOFとは別系統のカスタムシェーダです）。
 
@@ -3483,7 +3417,7 @@ Babylon.jsは平面、マテリアル、動的テクスチャ、線を`dispose`�
 
 # 付録
 
-ElectronとNW.jsは、HTMLとJSをコピーしてWindowsのexeにする手順です。Viteは、開発サーバの設定と、`vite build`の成果物をexeにする手順です。
+Electronの節とNW.jsの節は、HTMLとJSをコピーしてWindowsのexeにする手順です。Viteの節は、開発サーバの設定と、`vite build`の成果物をexeにする手順です。
 
 ## Electronによるパッケージング
 
@@ -3496,7 +3430,7 @@ Babylon Liteのdemoとgameを同じ手順のまま起動すると、次の2点�
 
 対応は次のとおりです。
 
-`demo/13.html`と`game/9.html`では、moduleスクリプトの前にimport mapを置き、`@babylonjs/lite`を配布用の単一ファイルへ向けます。`dist/index.js`は`#coordinate-system`を左手系として取り込んだESモジュールです。import mapは、同じ文書から読む`common.js`などにも効きます。
+`demo/13.html`と`game/9.html`では、moduleスクリプトの前にimport mapを置き、`@babylonjs/lite`を配布用の単一ファイルへ向けます。`dist/index.js`は`#coordinate-system`を左手系として取り込んだESモジュールです。import mapは、同じHTMLから読む`common.js`などにも効きます。
 
 ```html
 <script type="importmap">
@@ -3508,19 +3442,25 @@ Babylon Liteのdemoとgameを同じ手順のまま起動すると、次の2点�
 </script>
 ```
 
-Viteの`npm start`はimportを`/node_modules/.vite/deps/@babylonjs_lite.js`へ書き換えるので、開発サーバではこのmapは使われません。右手系の`babylon-lite-rh`はViteの`resolve.conditions`で切り替えます。Electronのこのmapは`dist/index.js`固定で、左手系のままです。
+Viteの`npm start`はimportを`/node_modules/.vite/deps/@babylonjs_lite.js`へ書き換えるので、開発サーバではこのmapは使われません。右手系の`babylon-lite-rh`はViteの`resolve.conditions`で切り替えます。Electronのこのmapは`dist/index.js`固定で、左手系のままです。右手系にするには、import mapに次の記述を追加する必要があります。
 
-`demo/electron/package.json`と`game/electron/package.json`の`electron`、および両方の`electron.bat`の`--electron-version`は`45.5.0`です。`demo/electron/index.js`と`game/electron/index.js`は、`app.ready`より前にスキーム`app`を特権登録します。権限は`standard`、`secure`、`supportFetchAPI`、`corsEnabled`、`stream`です。`protocol.handle`が`app://localhost/～`をアプリディレクトリ内のファイルへ対応させ、`net.fetch`で返します。demoは`app://localhost/13.html`、gameは`app://localhost/9.html`を開きます。相対URL（`./common.js`、`model/`、`texture/`、gameの`mp3/`、import mapの`./node_modules/～`）はこのオリジン基準です。ディレクトリの外へのパスと、ファイルでないパスは404です。
+```html
+"#coordinate-system": "./node_modules/@babylonjs/lite/lib/engine/coordinate-system-rh.js"
+```
 
-`electron.bat`のコピー、`merge-package.js electron`、`npm install`、`electron-packager`の順は原本と同じです。`electron-packager`はPATH上のコマンドを使います。packagerの既定ignoreに`\.o(bj)?$`があるため、OBJはパッケージから外れ、MTLは残ります。batはpackagerのあとモデルを`resources\app\model`へコピーします。成果物は`demo/build/babylon_demo-win32-x64/babylon_demo.exe`と`game/build/babylon_game-win32-x64/babylon_game.exe`です。
+`demo/electron/package.json`と`game/electron/package.json`の`electron`、および両方の`electron.bat`の`--electron-version`は`45.5.0`です。
+
+`demo/electron/index.js`と`game/electron/index.js`は、`app.ready`より前にスキーム`app`を特権登録します。権限は`standard`、`secure`、`supportFetchAPI`、`corsEnabled`、`stream`です。`protocol.handle`が`app://localhost/～`をアプリディレクトリ内のファイルへ対応させ、`net.fetch`で返します。demoは`app://localhost/13.html`、gameは`app://localhost/9.html`を開きます。相対URL（`./common.js`、`model/`、`texture/`、gameの`mp3/`、import mapの`./node_modules/～`）はこのオリジン基準です。ディレクトリの外へのパスと、ファイルでないパスは404です。
+
+`electron.bat`は、各種ファイルのコピー、`merge-package.js electron`、`npm install`、`electron-packager`の順は原本と同じです。`electron-packager`はPATH上のコマンドを使います。packagerの既定ignoreに`\.o(bj)?$`があるため、OBJはパッケージから外れ、MTLは残ります。batはpackagerのあとモデルを`resources\app\model`へコピーします。成果物は`demo/build/babylon_demo-win32-x64/babylon_demo.exe`と`game/build/babylon_game-win32-x64/babylon_game.exe`です。
 
 Windowsでは`requestAdapter()`の`powerPreference`が無視される旨がコンソールに出ます。アダプタの取得と描画は続きます。
 
 ## NW.jsによるパッケージング
 
-Babylon.js版の`nwjs.bat`は、HTMLとJSを`build/tmp`へ集め、`merge-package.js nwjs`でマニフェストにWeb側の`dependencies`を足し、`npm install --production`のあと`nwbuild`でWindows x64のexeを作ります。ウィンドウは640×480、リサイズ不可です。`api.js`は`nwjs/src/api.js`で、`nw.Window`を使います。原本のNW.jsは0.79.1（Chromium 116.0.5845.96）です。アプリのページは`chrome-extension://`で、secure contextです。`navigator.gpu`はこのオリジンで使えます。Electronの`app://`への載せ替えは、NW.jsには不要です。
+`nwjs.bat`は、HTMLとJSを`build/tmp`へ集め、`merge-package.js nwjs`でマニフェストにWeb側の`dependencies`を足し、`npm install --production`のあと`nwbuild`でWindows x64のexeを作ります。ウィンドウは640×480、リサイズ不可です。`api.js`は`nwjs/src/api.js`で、`nw.Window`を使います。原本のNW.jsは0.79.1（Chromium 116.0.5845.96）です。アプリのページは`chrome-extension://`で、secure contextです。`navigator.gpu`はこのオリジンで使えます。Electronの`app://`への載せ替えは、NW.jsには不要です。
 
-パッケージ名の解決は、Electron対応で`demo/13.html`と`game/9.html`に入れたimport mapがそのまま有効です。`nwjs.bat`はこのHTMLをコピーします。`@babylonjs/lite`は`./node_modules/@babylonjs/lite/dist/index.js`を指し、`npm install --production`がこのファイルを`build/tmp`へ入れます。import mapは同じ文書の`common.js`などにも効きます。`dist/index.js`は左手系に解決済みです。Viteの`babylon-lite-rh`は、NW.jsのこのmapには入りません。
+パッケージ名の解決は、Electron対応で`demo/13.html`と`game/9.html`に入れたimport mapがそのまま有効です。`nwjs.bat`はこのHTMLをコピーします。`@babylonjs/lite`は`./node_modules/@babylonjs/lite/dist/index.js`を指し、`npm install --production`がこのファイルを`build/tmp`へ入れます。import mapは同じ文書の`common.js`などにも効きます。`dist/index.js`は左手系に解決済みです。Viteの`babylon-lite-rh`は、NW.jsのこのmapには入りません。右手系にする場合はimport mapにElectronでの対応と同じ記述を追加します。
 
 `demo/nwjs/package.json`と`game/nwjs/package.json`の`nw`は`0.119.2-sdk`です。`demo/nwjs/src/package.json`と`game/nwjs/src/package.json`の`nwbuild.version`は`0.119.2`です。0.119.2はChromium 156で、Electron 45.5.0のChromium 156.0.8078.109と同じ世代です。`chromium-args`は`--disable-devtools`のままです。`nwbuild`はPATH上のコマンドを使います。モデルはビルド前に`build/tmp/model`へコピーされ、そのまま包まれます。成果物は`demo/build/out/babylon_demo.exe`と`game/build/out/babylon_game.exe`です。
 
