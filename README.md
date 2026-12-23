@@ -159,7 +159,7 @@ PBRは出力時にガンマエンコードし、露出も掛けます。アル�
 
 次はLiteに1対1のAPIが無く、代替も見た目を再現していません。
 
-- ライブの平面反射（`MirrorTexture`）。`enableMirroredMeshes`は負スケールの巻き順であり、反射テクスチャではありません。
+- ライブの平面反射（`MirrorTexture`）。`enableMirroredMeshes`は負スケールの巻き順であり、反射テクスチャではありません。`demo/14.html`は反射未接続のままです。鏡像クローンとステンシルによる疑似反射は`demo/14mirror.html`（下の節）です。
 - 被写界深度（組み込み）。`createDepthOfFieldPostProcessTask`はサンプルできる深度ターゲットが必要で、既定の`depth24plus`は色として読めません。`demo/17.html`はこの理由でボケ未接続のままです。カスタムWGSLで同等のDOFを組む例は`demo/17wgsl.html`（下の節）です。
 - `GreasedLine`の太さ。線は`createLineSystem`の1pxです。距離で色が変わるワイヤーフレーム（Babylon.jsの`WireframeGradientPlugin`相当）は`demo/13.html`では未接続で、カスタムWGSLの例は`demo/13wgsl.html`（下の節）です。
 - カスタムGLSLを使用したdemo/15glslは削除
@@ -175,7 +175,7 @@ HTMLは`<script type="module">`から、同じフォルダのJSをimportしま�
 |ファイル|読み込むHTML|
 |---|---|
 |`babylon_lite/demo/common.js`|demoの全HTML|
-|`babylon_lite/demo/loadObjMtl.js`|demo/7model、12、13、13stereo、13dispose、14、15、15stereo、16model、16model_stereo|
+|`babylon_lite/demo/loadObjMtl.js`|demo/7model、12、13、13stereo、13dispose、14、14mirror、15、15stereo、16model、16model_stereo|
 |`babylon_lite/game/common.js`|gameの全HTML|
 |`babylon_lite/game/loadObjMtl.js`|game/3以降（2はモデルなし）|
 |`babylon_lite/game/gameCommon.js`|game/5、6、7、8、9、9stereo|
@@ -333,7 +333,7 @@ Babylon Liteに`Sound`は無いので、`BabylonLiteAudio`が`HTMLAudioElement`�
 
 同名が無いため、この文書の対比からは外しています。
 
-- Liteのみ: `demo/13stereo.html`、`demo/13wgsl.html`、`demo/16model.html`、`demo/16model_stereo.html`、`demo/17wgsl.html`、`game/babylonLiteGamepad.js`、`game/babylonLiteAudio.js`、`demo/vite.config.js`、`game/vite.config.js`
+- Liteのみ: `demo/13stereo.html`、`demo/13wgsl.html`、`demo/14mirror.html`、`demo/16model.html`、`demo/16model_stereo.html`、`demo/17wgsl.html`、`game/babylonLiteGamepad.js`、`game/babylonLiteAudio.js`、`demo/vite.config.js`、`game/vite.config.js`
 - Babylon.jsのみ: `demo/15glsl.html`、`demo/17glsl.html`、`game/babylonGamepad.js`
 
 `game/9.html`のゲームパッドと音声は、呼び出し側だけこの文書に入れています。実装ファイルの名前が違うためです。
@@ -1033,7 +1033,7 @@ sphere.scaling.set(0.015, 0.015, 0.015);
 
 #### 色の適用
 
-`registerScene`より後に色を変えたときは`markMaterialUboDirty`です。アルファが1をまたぐときはパイプラインが変わるので`rebuildMaterial`します。`emissiveIntensity`と`transparencyMode`はLite側にありません。
+`registerScene`より後に色を変えたときは`markMaterialUboDirty`です。アルファ値が不透明から半透明に変わる、またはその逆のときはパイプラインが変わるので`rebuildMaterial`します。`emissiveIntensity`と`transparencyMode`はLite側にありません。
 
 Babylon.js
 
@@ -1859,6 +1859,110 @@ mirrorMesh.receiveShadows = true;
 
 `refreshMirrorRenderList`と、毎フレームのミラー平面更新はLiteから除いています。不透明なガラス床の`CreateGround`は`createGround`で残っています。
 
+### demo/14mirror.html（`demo/14.html`へ鏡像クローンとステンシルで疑似反射を接続）
+
+`demo/14.html`は床・モデル・影だけを残し、`MirrorTexture`は未接続です。`demo/14mirror.html`は同じシーンに、ライブ反射テクスチャの代わりとなる**疑似鏡面反射**を足した派生です。Babylon.js版の`MirrorTexture`がカメラから見たシーンを別ターゲットへ描くのに対し、こちらはモデルを床平面で折り返したクローンを置き、床の範囲だけにステンシルで出します。見た目は半透明の床の下に、暗くした鏡像が載る形です。
+
+ライブの反射マップ、フレネル、ぼかしはありません。カメラ位置に応じた正しい反射ベクトルも計算しません。幾何としては、各モデルを水平面`y = MIRROR_PLANE_Y`（`0.01`）で鏡映し、`REFLECTION_LIFT_Y`（`0.052`）だけ持ち上げて床とガラスのあいだに収めます。
+
+描画の流れは次のとおりです。
+
+1. 不透明パスの先頭で、床と同じ大きさの`stencilMask`がステンシルへ書き込む。
+2. 本体モデル（witch / cat / swan）を描く。OBJの`ground`は床板と重なるため非表示。
+3. 鏡像クローンを、ステンシルが書かれた画素だけ描く。
+4. 半透明パスで、暗い`reflector`（`alpha = 0.42`）と明るい`glass`（`alpha = 0.4`）を重ねる。
+
+鏡像を半透明パスへ回すと、Liteの半透明ソートはカメラ距離が先で`renderOrder`は同距離のときだけ効きます。床マスクが鏡像より後になると、ステンシル未書き込みのまま判定されて角度によってcatやswanの鏡像が欠けます。そのためマスクと鏡像は不透明パスに置き、マスクの`renderOrder`を`-20`、鏡像を`2`以降にしています。
+
+#### Babylon Lite標準APIで行うこと
+
+シーン構築、クローン、ステンシル、半透明床は、`@babylonjs/lite`の公開APIだけで足ります。カスタムWGSLはステンシルマスクの色と深度だけです。
+
+|役割|API / 設定|
+|---|---|
+|ステンシルを使う|`enableMaterialStencil()`を`registerSceneWithShadowSupport`より前に呼ぶ|
+|床マスク・反射板・ガラス|`createGround`|
+|半透明の床|`createStandardMaterial`の`alpha`（`0.42`と`0.4`）。`alpha < 1`でアルファブレンド|
+|鏡像の本体|`root.clone`。スケールは本体と同じ正の値|
+|クローンの頂点独立化と鏡映|`getMeshGeometry`または`metadata.geometry`を読み、`resizeMeshGeometry`で書き戻す|
+|鏡像マテリアルの分離|`createStandardMaterial`で色・テクスチャを複製。クローンは本体とマテリアルを共有するため|
+|鏡像の見た目|`diffuseColor`を`REFLECTION_DIFFUSE_SCALE`（`0.55`）倍、スペキュラを`0.35`倍。`receiveShadows = false`|
+|鏡像用ライト|本体用とは別の平行光・半球光。`includedOnlyMeshes`で鏡像メッシュだけに当てる。平行光の位置はピボット局所で`y′ = 2 * MIRROR_PLANE_Y - y`|
+|鏡像のクリップ|`material.stencil = { compare: "not-equal", passOp: "keep" }`|
+|パイプライン再構築|ステンシル付きマテリアルは`rebuildMaterial(scene, mat)`。`markMaterialUboDirty`だけではステンシル状態が載らない|
+|OBJ床の非表示|`setMeshVisible(root, false)`|
+
+鏡映の焼き込みは`14mirror.html`の`bakeLocalYMirror`です。負のYスケールは使いません。親ピボットの回転と負スケールが重なるとワールド行列の行列式の符号が入れ替わり、巻き順と面の表裏が角度で崩れます。代わりにローカル座標で次を行います。
+
+- 位置のYと法線のYを反転する
+- `flipWinding`（`common.js`）で三角形の頂点1と2を入れ替える
+- ルートの位置Yは`2 * MIRROR_PLANE_Y - sourceY + REFLECTION_LIFT_Y`
+
+`clone`は本体とGPUジオメトリおよびCPU側の`metadata.geometry`を共有するので、配列はコピーしてから書き換えます。
+
+ステンシルの意味は次のとおりです。マスクは`compare: "always"`、`passOp: "increment-clamp"`で、床の画素のステンシルを増やします。鏡像は`not-equal`なので、クリア直後の`0`の画素（床の外）では描かれません。参照値の指定はLiteの`StencilState`に無く、比較はエンジン側の既定値に従います。
+
+```javascript
+import { enableMaterialStencil, rebuildMaterial, registerSceneWithShadowSupport } from "@babylonjs/lite";
+
+enableMaterialStencil();
+await registerSceneWithShadowSupport(scene);
+for (const mat of pipelineRebuildMaterials) rebuildMaterial(scene, mat);
+```
+
+`enableMirroredMeshes`は、このHTMLでは使いません。鏡像は正スケールのまま頂点を反転してあるため、負スケール用の巻き順補正は不要です。
+
+#### カスタムWGSLで実現した内容
+
+`createStandardMaterial`は不透明のとき深度を書き込みます。ステンシルマスクを不透明のStandardにすると、床平面が深度を書き、床より下にある cat / swan の鏡像が深度テストで落ちます。マスクを半透明にすると深度は書けませんが、描画が半透明パスへ移り、距離ソートで鏡像より後になる問題が戻ります。
+
+そのためマスクだけ`createShaderMaterial`にし、**不透明パスに残したまま深度書き込みを切る**、という標準APIの機能に無い組み合わせをWGSL側で作っています。フラグメントはシーンのクリア色と同じ青`(0, 0, 1, 1)`を出します。マスクは床のシルエットに色を置き、その上から半透明の`reflector`と`glass`が乗ります。ライティング、テクスチャ、反射ベクトルの計算はしません。
+
+頂点は`shaderSystem.world`と`shaderSystem.viewProjection`でクリップ座標へ変換するだけです。
+
+```javascript
+import { createShaderMaterial } from "@babylonjs/lite";
+
+const stencilMaskMaterial = createShaderMaterial({
+  name: "stencilMaskMaterial",
+  vertexSource: `struct VertexOutput { @builtin(position) position: vec4<f32> };
+    @vertex fn mainVertex(input: VertexInput) -> VertexOutput {
+      var out: VertexOutput;
+      let finalWorld = shaderSystem.world;
+      out.position = shaderSystem.viewProjection * finalWorld * vec4<f32>(input.position, 1.0);
+      return out;
+    }`,
+  fragmentSource: `@fragment fn mainFragment() -> @location(0) vec4<f32> {
+      return vec4<f32>(0.0, 0.0, 1.0, 1.0);
+    }`,
+  attributes: ["position"],
+  uniforms: ["world", "viewProjection"],
+  backFaceCulling: false,
+  depthWrite: false,
+});
+stencilMaskMaterial.stencil = { compare: "always", passOp: "increment-clamp" };
+```
+
+|項目|StandardMaterial|このマスクのShaderMaterial|
+|---|---|---|
+|描画パス|`alpha = 1`なら不透明|`needAlphaBlending`なしなので不透明|
+|深度書き込み|不透明では有効|`depthWrite: false`|
+|裏面|`backFaceCulling`|`backFaceCulling: false`（床の裏からもマスクする）|
+|ステンシル|`material.stencil`|同じ。`enableMaterialStencil`後に有効|
+|色|ライト計算あり|クリア色の青をそのまま出力|
+
+フレームグラフの差し替えはありません。`13wgsl.html`と同じく、メッシュへ`ShaderMaterial`を付ける形です。`17wgsl.html`のようなポストプロセスパスは使いません。
+
+#### `14.html`との主な差
+
+|項目|`14.html`|`14mirror.html`|
+|---|---|---|
+|平面反射|未接続|鏡像クローン＋ステンシルの疑似反射|
+|床|不透明の`reflector`と半透明の`glass`|半透明の`reflector`と`glass`。マスクはWGSL|
+|OBJの`ground`|表示|非表示（ステンシル床との二重化を避ける）|
+|影|床も受光|床と鏡像は`receiveShadows = false`。本体モデルは受光したまま|
+|カスタムWGSL|なし|ステンシルマスクのみ|
+
 ### 水面の波（demo/15.html、反射は未接続）
 
 水面メッシュのYを毎フレーム動かします。反射テクスチャは無く、アルベドは水面色のPBRに置き換えています。波の形状は残ります。カメラ、ピボット、平行光、影はdemo/14と同じ形です。波の頂点更新（`waveType` 0～2）の式は両版で同じで、Liteは更新後に`updateMeshGeometry`します。
@@ -2631,7 +2735,7 @@ if (useQuaternion) {
 
 ### 線形フォグ（game/4.html）
 
-game/3に、線形フォグ（`setFog` mode 3、開始50、終了500、白）を足した版です。露出とコントラストは1です。1未満だと、フォグ色まで到達しても最終色が白になりません。
+game/3に、線形フォグ（`setFog` mode 3、開始50、終了500、白）を足した版です。露出とコントラストは1です。1未満だと、指定フォグ色まで到達しません。
 
 Babylon.js
 
