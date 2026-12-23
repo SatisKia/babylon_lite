@@ -16,11 +16,11 @@ const DIRECTIONAL_LIGHT_COEF = 1.0;
 const GROUND_MODEL_SCALE = 0.033;
 const GROUND_PLANE_SIZE = 200 * GROUND_MODEL_SCALE;
 const GROUND_COLOR = 0xffffff;
+
 const REFLECTION_DIFFUSE_SCALE = 0.55;
-// 鏡面（reflector）のローカルY。鏡像はこの平面付近に載せる（真の"y′=-y"だと床板の下に潜って見えない）
-const MIRROR_PLANE_Y = 0.01;
-// 幾何反射"2*plane-y"を、この分だけ上に持ち上げて鏡メッシュとガラスの間に収める
-const REFLECTION_LIFT_Y = 0.052;
+const MIRROR_PLANE_Y = 0.01; // 鏡面（reflector）のローカルY。鏡像はこの平面付近に載せる（真の"y′=-y"だと床板の下に潜って見えない）
+const REFLECTION_LIFT_Y = 0.052; // 幾何反射"2*plane-y"を、この分だけ上に持ち上げて鏡メッシュとガラスの間に収める
+
 // renderOrder。値が小さいほど先に描く
 // reflectorと本体モデルは、Liteの既定値（半透明200、不透明100）
 const STENCIL_WRITE_RENDER_ORDER = 0; // ステンシルマスク
