@@ -85,7 +85,7 @@ const canvas2d = document.getElementById("fuga_canvas");
       }`,
     attributes: ["position"],
     uniforms: ["world", "viewProjection"],
-    backFaceCulling: false,
+    backFaceCulling: true, // 上面（表）から見たときだけステンシルを書く。裏側からは鏡像を出さない
     depthWrite: false,
   });
   stencilMaskMaterial.stencil = { compare: "always", passOp: "increment-clamp" };

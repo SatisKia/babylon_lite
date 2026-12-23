@@ -1937,7 +1937,7 @@ const stencilMaskMaterial = createShaderMaterial({
     }`,
   attributes: ["position"],
   uniforms: ["world", "viewProjection"],
-  backFaceCulling: false,
+  backFaceCulling: true,
   depthWrite: false,
 });
 stencilMaskMaterial.stencil = { compare: "always", passOp: "increment-clamp" };
@@ -1947,7 +1947,7 @@ stencilMaskMaterial.stencil = { compare: "always", passOp: "increment-clamp" };
 |---|---|---|
 |描画パス|`alpha = 1`なら不透明|`needAlphaBlending`なしなので不透明|
 |深度書き込み|不透明では有効|`depthWrite: false`|
-|裏面|`backFaceCulling`|`backFaceCulling: false`（床の裏からもマスクする）|
+|裏面|`backFaceCulling`|`backFaceCulling: true`（上面だけステンシル。床の裏から見たとき鏡像はステンシル未書き込みで出ない）|
 |ステンシル|`material.stencil`|同じ。`enableMaterialStencil`後に有効|
 |色|ライト計算あり|クリア色の青をそのまま出力|
 
