@@ -244,7 +244,7 @@ const canvas2d = document.getElementById("fuga_canvas");
             normals[i + 1] = -normals[i + 1];
           }
           const indices = g.indices instanceof Uint32Array ? g.indices.slice() : Uint32Array.from(g.indices);
-          flipWinding(indices); // // 三角形の頂点1と2を入れ替える
+          flipWinding(indices); // 三角形の頂点1と2を入れ替える
           resizeMeshGeometry(engine, mesh, positions, normals, indices, g.uvs);
           mesh.metadata = {
             ...(mesh.metadata || {}),

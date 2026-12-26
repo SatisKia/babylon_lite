@@ -1870,9 +1870,9 @@ mirrorMesh.receiveShadows = true;
 1. 不透明パスの先頭で、床と同じ大きさの`stencilMask`がステンシルへ書き込む。
 2. 本体モデル（witch / cat / swan）を描く。OBJの`ground`は床板と重なるため非表示。
 3. 鏡像クローンを、ステンシルが書かれた画素だけ描く。
-4. 半透明パスで、暗い`reflector`（`alpha = 0.42`）と明るい`glass`（`alpha = 0.4`）を重ねる。
+4. 半透明パスで、暗い`reflector`（`alpha = 0.42`）と明るい`glass`（`alpha = 0.42`）を重ねる。
 
-鏡像を半透明パスへ回すと、Liteの半透明ソートはカメラ距離が先で`renderOrder`は同距離のときだけ効きます。床マスクが鏡像より後になると、ステンシル未書き込みのまま判定されて角度によってcatやswanの鏡像が欠けます。そのためマスクと鏡像は不透明パスに置き、マスクの`renderOrder`を`-20`、鏡像を`2`以降にしています。
+鏡像を半透明パスへ回すと、Liteの半透明ソートはカメラ距離が先で`renderOrder`は同距離のときだけ効きます。床マスクが鏡像より後になると、ステンシル未書き込みのまま判定されて角度によってcatやswanの鏡像が欠けます。そのためマスクと鏡像は不透明パスに置き、マスクの`renderOrder`を`0`、鏡像を`1`以降にしています。ガラスは`99`、`reflector`は半透明の既定値`200`です。
 
 #### Babylon Lite標準APIで行うこと
 
@@ -1882,7 +1882,7 @@ mirrorMesh.receiveShadows = true;
 |---|---|
 |ステンシルを使う|`enableMaterialStencil()`を`registerSceneWithShadowSupport`より前に呼ぶ|
 |床マスク・反射板・ガラス|`createGround`|
-|半透明の床|`createStandardMaterial`の`alpha`（`0.42`と`0.4`）。`alpha < 1`でアルファブレンド|
+|半透明の床|`createStandardMaterial`の`alpha`（`reflector`と`glass`はともに`0.42`）。`alpha < 1`でアルファブレンド|
 |鏡像の本体|`root.clone`。スケールは本体と同じ正の値|
 |クローンの頂点独立化と鏡映|`getMeshGeometry`または`metadata.geometry`を読み、`resizeMeshGeometry`で書き戻す|
 |鏡像マテリアルの分離|`createStandardMaterial`で色・テクスチャを複製。クローンは本体とマテリアルを共有するため|
@@ -1892,15 +1892,50 @@ mirrorMesh.receiveShadows = true;
 |パイプライン再構築|ステンシル付きマテリアルは`rebuildMaterial(scene, mat)`。`markMaterialUboDirty`だけではステンシル状態が載らない|
 |OBJ床の非表示|`setMeshVisible(root, false)`|
 
-鏡映の焼き込みは`14mirror.html`の`bakeLocalYMirror`です。負のYスケールは使いません。親ピボットの回転と負スケールが重なるとワールド行列の行列式の符号が入れ替わり、巻き順と面の表裏が角度で崩れます。代わりにローカル座標で次を行います。
+鏡映は`14mirror.html`のモデル読み込みループ内で、クローンした各メッシュに対して行います。負のYスケールは使いません。親ピボットの回転と負スケールが重なるとワールド行列の行列式の符号が入れ替わり、巻き順と面の表裏が角度で崩れます。代わりにローカル座標で次を行います。
 
+- ルートの位置Yは`2 * MIRROR_PLANE_Y - sourceY + REFLECTION_LIFT_Y`
+- 頂点は`metadata.geometry`があればそれを、無ければ`getMeshGeometry`を読む
 - 位置のYと法線のYを反転する
 - `flipWinding`（`common.js`）で三角形の頂点1と2を入れ替える
-- ルートの位置Yは`2 * MIRROR_PLANE_Y - sourceY + REFLECTION_LIFT_Y`
+- `resizeMeshGeometry`で書き戻し、`metadata.geometry`も更新する
 
 `clone`は本体とGPUジオメトリおよびCPU側の`metadata.geometry`を共有するので、配列はコピーしてから書き換えます。
 
-ステンシルの意味は次のとおりです。マスクは`compare: "always"`、`passOp: "increment-clamp"`で、床の画素のステンシルを増やします。鏡像は`not-equal`なので、クリア直後の`0`の画素（床の外）では描かれません。参照値の指定はLiteの`StencilState`に無く、比較はエンジン側の既定値に従います。
+```javascript
+const reflectRoot = root.clone(`${s.name}_reflect`);
+reflectRoot.scaling.set(s.scale, s.scale, s.scale);
+reflectRoot.position.set(s.pos[0], 2.0 * MIRROR_PLANE_Y - s.pos[1] + REFLECTION_LIFT_Y, s.pos[2]);
+reflectRoot.setParent(scenePivot);
+
+for (const mesh of childMeshesOf(reflectRoot)) {
+  const geom = mesh.metadata?.geometry;
+  let g = null;
+  if (geom) {
+    g = { positions: geom.positions, normals: geom.normals, indices: geom.indices, uvs: geom.uvs };
+  } else {
+    const got = getMeshGeometry(mesh);
+    if (got?.positions && got.indices) g = got;
+  }
+  if (!g?.normals) continue;
+  const positions = new Float32Array(g.positions);
+  const normals = new Float32Array(g.normals);
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i + 1] = -positions[i + 1];
+    normals[i + 1] = -normals[i + 1];
+  }
+  const indices = g.indices instanceof Uint32Array ? g.indices.slice() : Uint32Array.from(g.indices);
+  flipWinding(indices);
+  resizeMeshGeometry(engine, mesh, positions, normals, indices, g.uvs);
+  mesh.metadata = { ...(mesh.metadata || {}), geometry: { positions, normals, indices, uvs: g.uvs } };
+}
+```
+
+ステンシルの働きは次のとおりです。
+
+- マスクは`compare: "always"`、`passOp: "increment-clamp"`で、床の画素のステンシルを増やします。
+- 鏡像は`not-equal`なので、クリア直後の`0`の画素（床の外）では描かれません。
+- 参照値の指定はLiteの`StencilState`に無く、比較はエンジン側の既定値に従います。
 
 ```javascript
 import { enableMaterialStencil, rebuildMaterial, registerSceneWithShadowSupport } from "@babylonjs/lite";
