@@ -1,4 +1,4 @@
-import { addToScene, createDynamicTexture, createLines, createPlane, createQuatFromLookDirectionRH, createStandardMaterial, setStandardOpacityTexture, updateDynamicTexture, updateLineSystem } from "@babylonjs/lite";
+import { addToScene, createDynamicTexture, createLines, createPlane, createQuatFromLookDirectionRH, createStandardMaterial, releaseTexture, setStandardOpacityTexture, updateDynamicTexture, updateLineSystem } from "@babylonjs/lite";
 import { bindNode, projectWorldToNdc, unprojectNdcToWorld } from "./common.js";
 
 const ENEMY_HUD_LABEL_W = 64;
@@ -64,8 +64,13 @@ export function createEnemyHudObjects(scene) {
 }
 
 export function disposeEnemyHudObjects(hud) {
+  if (!hud || hud.labelPlane.isDisposed()) return;
   hud.labelPlane.dispose();
   hud.line.dispose();
+  hud.labelMaterial.diffuseTexture = null;
+  setStandardOpacityTexture(hud.labelMaterial, null);
+  releaseTexture(hud.labelTexture);
+  hud.labelTexture = null;
 }
 
 export function updateEnemyHud({ hud, enemy, enemyHudProj, jiki, scene, canvas3d }) {

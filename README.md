@@ -159,7 +159,7 @@ PBRは出力時にガンマエンコードし、露出も掛けます。アル�
 
 次はLiteに1対1のAPIが無く、代替も見た目を再現していません。
 
-- ライブの平面反射（`MirrorTexture`）。`enableMirroredMeshes`は負スケールの巻き順であり、反射テクスチャではありません。`demo/14.html`は反射未接続のままです。鏡像クローンとステンシルによる疑似反射は`demo/14mirror.html`（下の節）です。
+- ライブの平面反射（`MirrorTexture`）。`demo/14.html`は反射未接続のままです。鏡像クローンとステンシルによる疑似反射は`demo/14mirror.html`（下の節）です。
 - 被写界深度（組み込み）。`createDepthOfFieldPostProcessTask`はサンプルできる深度ターゲットが必要で、既定の`depth24plus`は色として読めません。`demo/17.html`はこの理由でボケ未接続のままです。カスタムWGSLで同等のDOFを組む例は`demo/17wgsl.html`（下の節）です。
 - `GreasedLine`の太さ。線は`createLineSystem`の1pxです。距離で色が変わるワイヤーフレーム（Babylon.jsの`WireframeGradientPlugin`相当）は`demo/13.html`では未接続で、カスタムWGSLの例は`demo/13wgsl.html`（下の節）です。
 - カスタムGLSLを使用したdemo/15glslは削除
@@ -358,14 +358,14 @@ Babylon.js（各HTMLの先頭）
 }
 </script>
 <script type="module">
-import { Engine, Scene, UniversalCamera, Vector3 } from "@babylonjs/core";
+import { Engine, Scene, UniversalCamera, Vector3, … } from "@babylonjs/core";
 ```
 
 Babylon Lite
 
 ```html
 <script type="module">
-import { createEngine, createSceneContext, createFreeCamera, addToScene } from "@babylonjs/lite";
+import { createEngine, createSceneContext, createFreeCamera, addToScene, … } from "@babylonjs/lite";
 ```
 
 ### エンジンとシーン
@@ -817,7 +817,7 @@ Babylon Lite
 ```javascript
 import { addToScene, createBox } from "@babylonjs/lite";
 
-const mesh = createBox(engine, { size: 2 }); // flat オプションは無く、面法線固定
+const mesh = createBox(engine, { size: 2 }); // flatオプションは無く、面法線固定
 mesh.name = "box";
 addToScene(scene, mesh);
 ```
@@ -1235,8 +1235,6 @@ for (const [x, y, z] of pos) {
 Babylon Lite
 
 ```javascript
-import { createSpritePool } from "@babylonjs/lite";
-
 const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 256, 256);
 for (const [x, y, z] of pos) {
   const s = pool.create(2.0, useRightHandedSystem);
@@ -2127,7 +2125,7 @@ mgr.fogEnabled = true;
 Babylon Lite
 
 ```javascript
-import { createSpritePool, setFog } from "@babylonjs/lite";
+import { setFog } from "@babylonjs/lite";
 
 setFog(scene, { mode: 3, density: 0.0, start: 5.0, end: 20.0, color: [0.0, 0.0, 1.0] });
 const pool = await createSpritePool(engine, scene, "texture/sample2.png", 200, 256, 256);
@@ -2171,8 +2169,8 @@ Babylon Lite
 ```javascript
 import { createDepthOfFieldPostProcessTask } from "@babylonjs/lite";
 
-// createDepthOfFieldPostProcessTask はサンプルできる深度ターゲットが必要。
-// 既定の depth24plus は色として読めないので、パイプラインは作らない。
+// createDepthOfFieldPostProcessTaskはサンプルできる深度ターゲットが必要。
+// 既定のdepth24plusは色として読めないので、パイプラインは作らない。
 const focalLength = 50;
 const focusDistanceBabylon = Math.max(p.focus * 1000, focalLength + 1);
 const lensSize = 70;
@@ -2876,8 +2874,6 @@ sprite.color = new Color4(1.0, 1.0, 1.0, 1.0);
 Babylon Lite
 
 ```javascript
-import { createSpritePool } from "@babylonjs/lite";
-
 jetPool = await createSpritePool(engine, scene, "texture/jet.png", 4000, 128, 128);
 const sprite = jetPool.create(1.0);
 sprite.color.r = 1.0;
