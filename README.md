@@ -160,7 +160,7 @@ PBRは出力時にガンマエンコードし、露出も掛けます。アル�
 次はLiteに1対1のAPIが無く、代替も見た目を再現していません。
 
 - ライブの平面反射（`MirrorTexture`）。`demo/14.html`は反射未接続のままです。鏡像クローンとステンシルによる疑似反射は`demo/14mirror.html`（下の節）です。
-- 被写界深度（組み込み）。`createDepthOfFieldPostProcessTask`はサンプルできる深度ターゲットが必要で、既定の`depth24plus`は色として読めません。`demo/17.html`はこの理由でボケ未接続のままです。カスタムWGSLで同等のDOFを組む例は`demo/17wgsl.html`（下の節）です。
+- 被写界深度の「既定深度だけ」での接続。`createDepthOfFieldPostProcessTask`はサンプルできる深度ターゲットが必要で、メイン描画の既定深度（`depth24plus`）は色として読めません。色で読める深度RTを別途用意する接続例は`demo/17.html`（組み込みタスク）と`demo/17wgsl.html`（カスタムWGSL）です。
 - `GreasedLine`の太さ。線は`createLineSystem`の1pxです。距離で色が変わるワイヤーフレーム（Babylon.jsの`WireframeGradientPlugin`相当）は`demo/13.html`では未接続で、カスタムWGSLの例は`demo/13wgsl.html`（下の節）です。
 - カスタムGLSLを使用したdemo/15glslは削除
 
@@ -2145,16 +2145,24 @@ Babylon.jsに同名が無いので、コードの対比はありません。demo
 
 Babylon.jsに同名が無いので、コードの対比はありません。demo/16modelを左右のビューポートで描きます。視差の作り方はdemo/16stereoと同じです。球にはシーンフォグが掛かります。フレームコールバックは`false`を返し、`renderStereo`以外の描画を足しません。
 
-### ビルボード平面（demo/17.html、被写界深度は未接続）
+### ビルボード平面と被写界深度（demo/17.html）
 
-奥行きの違うビルボード平面です。向きはカメラの`worldMatrix`から作ったクォータニオンを全板で共有します。UVの`uScale=-1`、`uOffset=1`はBabylon.js版の整数のままです。被写界深度は未接続で、シーンはシャープです。同じシーンにカスタムWGSLでDOFを載せた版は、直後の**demo/17wgsl.html**の節です。HUDの焦点距離などの数値はBabylon.js版の計算を残しています。Babylon.js版がスプライトではなく平面を使っている理由（深度レンダラがスプライトを描かない）も、コメントとして残しています。カメラのfarは両版とも`40`（Threeの100から絞った値）です。毎フレームの回転とHUDの`focusDepth` / `focusRange` / `maxBlur`の式は同じです。
+奥行きの違うビルボード平面に、`createDepthOfFieldPostProcessTask`で被写界深度（DOF）を接続した版です。向きはカメラの`worldMatrix`から作ったクォータニオンを全板で共有します。UVの`uScale=-1`、`uOffset=1`はBabylon.js版の整数のままです。レンズパラメータはBabylon.js版の`DefaultRenderingPipeline.depthOfField`と同系の換算を`computeDofLensParams`にまとめ、HUDにも出します。Babylon.js版がスプライトではなく平面を使っている理由（深度レンダラがスプライトを描かない）も、コメントとして残しています。カメラの`farPlane`は`40`（Threeの100から絞った値）です。カスタムWGSLで別系統のDOFを載せた版は**demo/17wgsl.html**の節です。
+
+見た目の流れは次の3パスです。
+
+1. **メイン** — 既定の`defaultRenderTask`でシーン色をオフスクリーンRT（`colorSource`）へ描く。
+2. **深度プリパス** — 同じビルボード板を`createLinearDepthMaterial`で別RT（`depthRT`）へ正規化ビュー深度として描く（内部WGSL）。
+3. **DOF** — `createDepthOfFieldPostProcessTask`が色RTと深度RTからCoC→分離ブラー→マージし、結果を`surface.scRT`（画面）へ出す（DOF本体もLite内蔵WGSL）。
+
+`registerScene`の**前**にRTの差し替え・タスク作成・`addTaskAfter`まで終え、**後**に`myRunRenderLoop`で`dofTask.updateUniforms()`を毎フレーム呼びます。
 
 #### 被写界深度
 
 Babylon.js
 
 ```javascript
-import { DefaultRenderingPipeline } from "@babylonjs/core";
+import { DefaultRenderingPipeline, DepthOfFieldEffectBlurLevel } from "@babylonjs/core";
 
 const pipeline = new DefaultRenderingPipeline("dof", false, scene, [camera]);
 pipeline.depthOfFieldEnabled = true;
@@ -2167,18 +2175,104 @@ pipeline.depthOfField.lensSize = 70;
 Babylon Lite
 
 ```javascript
-import { createDepthOfFieldPostProcessTask } from "@babylonjs/lite";
+import { addMeshesToTask, addTaskAfter, createDepthOfFieldPostProcessTask, createLinearDepthMaterial, createPlane, createRenderTarget, createRenderTask, DepthOfFieldBlurLevel, setMeshVisible } from "@babylonjs/lite";
 
-// createDepthOfFieldPostProcessTaskはサンプルできる深度ターゲットが必要。
-// 既定のdepth24plusは色として読めないので、パイプラインは作らない。
-const focalLength = 50;
-const focusDistanceBabylon = Math.max(p.focus * 1000, focalLength + 1);
-const lensSize = 70;
-void fStopVal;
-void lensSize;
+function computeDofLensParams() {
+  const p = {
+    focus: focusDepth * fogFar,
+    aperture: Math.min(Math.max(0.01 / focusRange, 0.001), 0.15),
+    maxblur: Math.min(Math.max(maxBlur * 3.0, 0.002), 0.04),
+  };
+  const focalLength = 50;
+  const focusDistanceBabylon = Math.max(p.focus * 1000, focalLength + 1);
+  const baseFStop = Math.min(Math.max(0.01 / p.aperture, 0.2), 64);
+  let fStopVal = (baseFStop * 0.02) / Math.max(p.maxblur, 1e-6);
+  fStopVal = Math.min(Math.max(fStopVal, 1.2), 32);
+  const lensSize = 70;
+  return { p, focalLength, focusDistanceBabylon, fStopVal, lensSize };
+}
+
+const mainTask = scene.defaultRenderTask;
+const mainConfig = mainTask.config;
+const colorSource = createRenderTarget({
+  lbl: "dof-scene-color",
+  format: surface.format ?? "bgra8unorm",
+  samples: 1,
+  size: surface,
+});
+if ((mainConfig.rt._descriptor.samples ?? 1) > 1) {
+  mainConfig.rst = colorSource;
+} else {
+  mainConfig.rt = colorSource;
+}
+
+const depthMat = createLinearDepthMaterial({
+  near: camera.nearPlane,
+  far: camera.farPlane,
+  name: "dofLinearDepth",
+});
+const depthMatBuildPrim = createPlane(engine, { width: 0.001, height: 0.001 });
+depthMatBuildPrim.material = depthMat;
+setMeshVisible(depthMatBuildPrim, false);
+addToScene(scene, depthMatBuildPrim);
+
+const depthRT = createRenderTarget({
+  lbl: "dof-depth",
+  format: "rgba8unorm",
+  samples: 1,
+  size: surface,
+});
+
+const depthTask = createRenderTask(
+  {
+    name: "dof-depth-prepass",
+    rt: depthRT,
+    clr: true,
+    clrColor: { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+    cam: camera,
+    autoMirror: false,
+  },
+  engine,
+  scene,
+);
+
+const initialLens = computeDofLensParams();
+const dofTask = createDepthOfFieldPostProcessTask(
+  {
+    name: "dof-builtin",
+    sourceTexture: colorSource,
+    targetTexture: surface.scRT,
+    sourceSamplingMode: "linear",
+    depthTexture: depthRT,
+    camera,
+    blurLevel: DepthOfFieldBlurLevel.High,
+    lensSize: initialLens.lensSize,
+    fStop: initialLens.fStopVal,
+    focusDistance: initialLens.focusDistanceBabylon,
+    focalLength: initialLens.focalLength,
+  },
+  engine,
+  scene,
+);
+
+addTaskAfter(scene, depthTask, mainTask);
+addTaskAfter(scene, dofTask, depthTask);
+addMeshesToTask(depthTask, planes, { material: depthMat });
+
+// myRunRenderLoopのコールバック内（キーでfocusDepth等を更新したあと）
+const lens = computeDofLensParams();
+dofTask.focusDistance = lens.focusDistanceBabylon;
+dofTask.fStop = lens.fStopVal;
+dofTask.lensSize = lens.lensSize;
+dofTask.focalLength = lens.focalLength;
+dofTask.updateUniforms();
 ```
 
-HUDに出す数値の計算は残しています。
+深度RTの`.r`は0～1の正規化ビュー深度です（`depthNotNormalized`は未指定＝`false`）。`createLinearDepthMaterial`の`near` / `far`はカメラの`nearPlane` / `farPlane`と揃えます。
+
+**注意（エラー`#187`）:** `addMeshesToTask( … , { material: depthMat })`のとき、`ShaderMaterial`はシーン上で一度ビルド済みである必要があります。非表示の極小プレーン（`depthMatBuildPrim`）に`depthMat`を付けて`addToScene`します。
+
+`autoMirror: false`は、深度パスがメインのシーンミラーと混ざらないための指定です。
 
 #### ビルボード平面
 
@@ -2242,11 +2336,11 @@ for (const plane of planes) {
 
 `backFaceCulling`はパイプラインの機能ビットなので、`registerScene`より前に決めています。
 
-### demo/17wgsl.html（`demo/17.html`へカスタムWGSLで被写界深度を接続）
+### demo/17wgsl.html（カスタムWGSLで被写界深度を接続する別系統）
 
-`demo/17.html`はビルボード平面とキーボード操作だけを再現し、被写界深度（DOF）は未接続です。`demo/17wgsl.html`は同じシーンに、Babylon.js版の`demo/17glsl.html`（ボックスブラーDOF）に近い処理を、Liteの**フレームグラフ＋カスタムポストプロセスWGSL**で足した派生です。
+`demo/17.html`は`createDepthOfFieldPostProcessTask`で組み込みDOFを接続しています。`demo/17wgsl.html`は同じ3パス構成ですが、最後のDOFだけ`createCustomPostProcessTask`と自作WGSL（3×3ボックスブラー）に差し替えた派生です。Babylon.js版`demo/17glsl.html`に近い見た目です。
 
-見た目の流れは次の3パスです。
+流れは次の3パスです。
 
 1. **メイン** — 既定の`defaultRenderTask`でシーン色をオフスクリーンRT（`colorSource`）へ描く（スワップチェーンへはまだ出さない）。
 2. **深度プリパス** — 同じビルボード板を`createLinearDepthMaterial`で別RT（`depthRT`）へ線形深度として描く。
@@ -2254,12 +2348,14 @@ for (const plane of planes) {
 
 `registerScene`の**前**にRTの差し替え・タスク作成・`addTaskAfter`まで終え、**後**に`myRunRenderLoop`で`dofTask.updateUniforms()`を毎フレーム呼びます。
 
-#### import の追加（`17.html`との差分）
+メインのオフスクリーン化・線形深度プリパス・`addTaskAfter`の順序は**demo/17.html**の節と同じです（ここではDOFタスクの差し替えだけを書きます）。
 
-`17.html`はシーン作成と`registerScene`だけです。`17wgsl.html`ではフレームグラフ用APIと深度用マテリアルを足します。
+#### import の追加
+
+`17wgsl.html`では`createDepthOfFieldPostProcessTask`の代わりに`createCustomPostProcessTask`を使用します。
 
 ```javascript
-import { … , addMeshesToTask, addTaskAfter, createCustomPostProcessTask, createLinearDepthMaterial, createRenderTarget, createRenderTask, setMeshVisible } from "@babylonjs/lite";
+import { … , createCustomPostProcessTask } from "@babylonjs/lite";
 ```
 
 #### カスタムWGSLの置き場所（文字列定数）
@@ -2296,73 +2392,7 @@ fn applyPostProcess(color: vec4f, uv: vec2f) -> vec4f {
 }
 ```
 
-`17.html`には無い初期値（`focusDepth` / `maxBlur`など）は、このシェーダが直接読む形に合わせて少し変えています（既定の`focusDepth`は`0.2`、`maxBlur`は`0.005`。カメラ`farPlane`は深度の線形化に使うため`100`）。
-
-#### メイン描画の出力先をオフスクリーンへ（`17.html`に無いブロック）
-
-`17.html`はメインタスクのままスワップチェーンへ描きます。`17wgsl.html`では最終表示がDOFパスのため、メインの色バッファだけ差し替えます。
-
-```javascript
-const mainTask = scene.defaultRenderTask;
-const mainConfig = mainTask.config;
-const colorSource = createRenderTarget({
-  lbl: "dof-scene-color",
-  format: surface.format ?? "bgra8unorm",
-  samples: 1,
-  size: surface,
-});
-
-const multisampled = (mainConfig.rt._descriptor.samples ?? 1) > 1;
-if (multisampled) {
-  mainConfig.rst = colorSource; // MSAA時はresolve先
-} else {
-  mainConfig.rt = colorSource; // 非MSAA時は直接RT
-}
-```
-
-#### 線形深度プリパス（`createLinearDepthMaterial`＋専用`createRenderTask`）
-
-`createDepthOfFieldPostProcessTask`が要求する「色として読める深度」に相当するデータを、`createLinearDepthMaterial`（内部WGSL済み）で`rgba8unorm`のRTへ書きます。
-
-```javascript
-const depthMat = createLinearDepthMaterial({
-  near: camera.nearPlane,
-  far: camera.farPlane,
-  name: "dofLinearDepth",
-});
-// エラー#187対策
-const depthMatBuildPrim = createPlane(engine, { width: 0.001, height: 0.001 });
-depthMatBuildPrim.name = "dof-depth-mat-build-prim";
-depthMatBuildPrim.material = depthMat;
-setMeshVisible(depthMatBuildPrim, false);
-addToScene(scene, depthMatBuildPrim);
-
-const depthRT = createRenderTarget({
-  lbl: "dof-depth",
-  format: "rgba8unorm",
-  samples: 1,
-  size: surface,
-});
-
-const depthTask = createRenderTask(
-  {
-    name: "dof-depth-prepass",
-    rt: depthRT,
-    clr: true,
-    clrColor: { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
-    cam: camera,
-    autoMirror: false,
-  },
-  engine,
-  scene,
-);
-
-addMeshesToTask(depthTask, planes, { material: depthMat });
-```
-
-**注意（エラー`#187`）:** `addMeshesToTask( … , { material: depthMat })`のようにタスク側だけでマテリアルを差し替える場合、その`ShaderMaterial`は**シーン上で一度ビルド済み**である必要があります。シーンのどの板にも付けないと`registerScene`でエラー`#187`になります。対策として、非表示の極小プレーンに`depthMat`を付けて`addToScene`します（`17wgsl.html`の`depthMatBuildPrim`）。
-
-`autoMirror: false`は、深度パスがメインのシーンミラーと混ざらないための指定です。
+`17.html`とは異なり、このシェーダが`focusDepth` / `focusRange` / `maxBlur`を直接読むため初期値を少し変えています（既定の`focusDepth`は`0.2`、`maxBlur`は`0.005`。カメラ`farPlane`は深度の線形化に使うため`100`）。
 
 #### カスタムDOFタスクとフレームグラフの順序
 
@@ -2399,30 +2429,18 @@ addTaskAfter(scene, dofTask, depthTask);
 
 実行順は**main → depth → dof**です。`writeUniforms`の`data`は`f32`の配列で、`uniformByteLength`（ここでは32バイト＝8要素）と`DofParams`のレイアウトを一致させます。
 
-#### ループ側の差分（`17.html`から削除・追加したもの）
+#### ループ側の差分（`17.html`との違い）
 
-`17.html`のBokehPass換算用HUD（`p.focus`や`focusDistanceBabylon`など）は、WGSL版が`focusDepth`等をそのまま使うため削除しています。代わりにDOFユニフォームを更新します。
-
-```javascript
-/*
-// Three.js 17.htmlのBokehPass用パラメータに相当する値（HUD表示用）
-const p = { focus: focusDepth * fogFar, aperture: … , maxblur: … };
-const focusDistanceBabylon = … ;
-void fStopVal;
-void lensSize;
-*/
-dofTask.updateUniforms();
-```
-
-2D canvasの表示も、実効パラメータ3行（`focusDepth` / `focusRange` / `maxBlur`）に簡略化しています。
+`17.html`は`computeDofLensParams`の結果を`dofTask.focusDistance` / `fStop`等へ渡します。`17wgsl.html`は`writeUniforms`に`focusDepth`等を直接書き、毎フレーム`dofTask.updateUniforms()`を呼びます。HUDも`17.html`のBokehPass換算表示ではなく、実効パラメータ3行（`focusDepth` / `focusRange` / `maxBlur`）に簡略化しています。
 
 #### `17.html`とのその他の細かい差
 
 |項目|`17.html`|`17wgsl.html`|
 |---|---|---|
 |テクスチャフィルタ|`linear`|`nearest`（αカットアウト板の縁をシャープに）|
-|カメラ`farPlane`|`40`（コメントどおり分解能重視）|`100`（線形深度マテリアルの`near`/`far`と揃える）|
-|DOF|未接続（シャープ描画）|カスタムWGSLで接続|
+|カメラ`farPlane`|`40`（分解能重視）|`100`（線形深度マテリアルの`near`/`far`と揃える）|
+|DOF|`createDepthOfFieldPostProcessTask`（Thin DOF系）|`createCustomPostProcessTask`＋3×3ボックスブラーWGSL|
+|レンズ換算|`computeDofLensParams`（`focusDistanceBabylon` / `fStopVal`）|シェーダが`focusDepth`等を直接参照|
 
 #### `babylon/demo/17glsl.html`との対比（カスタムDOFの接続）
 
