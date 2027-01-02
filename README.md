@@ -3632,7 +3632,7 @@ Windowsでは`requestAdapter()`の`powerPreference`が無視される旨がコ�
 
 `npm run build -- --base=./`が先に走ります。`vite.config.js`はフォルダ直下の`*.html`をすべてエントリにするので、`dist`には全ページと`assets`以下のチャンクが入ります。exeが開くのは上の1ページです。`--base=./`は、生成するJSのURLを`./assets/～`にします。Electronのページは`app://localhost/13.html`（gameは`9.html`）、NW.jsのページは`chrome-extension://`のパッケージ直下です。相対URLは、そのHTMLから`assets`を読みます。
 
-`dist`は`build/tmp`へコピーします。Electronは`electron/index.js`、`preload.js`、`electron/package.json`（`main`は`index.js`）、`icon.ico`を足します。NW.jsは`nwjs/src/package.json`（`main`はdemoが`13.html`、gameが`9.html`）、`icon.ico`、`icon.png`を足します。ウィンドウと、Electronの`app://`、NW.jsの`nwbuild.version` `0.119.2`は、ソースをコピーするバッチと同じです。`merge-package.js`と`npm install`は使いません。`@babylonjs/lite`は`dist/assets`のチャンクに入るので、パッケージに`node_modules`は要りません。座標系は`vite.config.js`の`resolve.conditions`に従います。`babylon-lite-rh`を足していないときは左手系です。
+`dist`は`build/tmp`へコピーします。Electronは`electron/index.js`、`preload.js`、`electron/package.json`（`main`は`index.js`）、`icon.ico`を足します。NW.jsは`nwjs/src/package.json`（`main`はdemoが`13.html`、gameが`9.html`）、`icon.ico`、`icon.png`を足します。ウィンドウの大きさ・リサイズ可否設定と、Electronの`app://`によるローカルHTMLの読み込み方式、NW.jsの`nwbuild.version` `0.119.2`は、`electron.bat` / `nwjs.bat`の実行による成果物と同じです。`merge-package.js`と`npm install`は使いません。`@babylonjs/lite`は`dist/assets`のチャンクに入るので、パッケージに`node_modules`は要りません。座標系は`vite.config.js`の`resolve.conditions`に従います。`babylon-lite-rh`を足していないときは左手系です。
 
 生成されたHTMLにはimport mapが残ることがあります。束ねたモジュールは`./assets/*.js`を相対importするので、mapが指す`node_modules/@babylonjs/lite/dist/index.js`は読みません。`<script src="api.js">`は`type="module"`がないため、Viteは中身を束ねず、タグを`api.js`のまま残します。ビルド時に「can't be bundled without type="module" attribute」と出ます。バッチはElectronなら`electron/api.js`、NW.jsなら`nwjs/src/api.js`を`build/tmp/api.js`へコピーします。
 
